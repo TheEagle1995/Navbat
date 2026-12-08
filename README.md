@@ -130,8 +130,12 @@ hamma API chaqiruvlari ilova ichidagi `src/demo.ts` ga boradi, holat telefonda s
 
 Navbat alohida ilova (Android APK / brauzer); Telegram bot faqat eslatmalar kanali.
 
-- **Kirish:** telefon raqam + SMS kod (`/auth/otp/send`, `/auth/otp/verify`; 6 xonali, 5 daqiqa, 5 urinish,
-  daqiqada 1 / soatda 5 ta SMS). Birinchi kirishda (`isNew: true`) ilova ism va rolni so'raydi (mijoz yoki sartarosh).
+- **Birinchi ishga tushirish:** "Ro'yxatdan o'tish" (ism, telefon, mijoz yoki sartarosh, ixtiyoriy sartaroshxona) yoki "Kirish" (telefon).
+  Ikkalasi ham SMS kod bilan (`/auth/otp/send {phone, purpose}`, `/auth/otp/verify {phone, code, name?}`; 6 xonali, 5 daqiqa,
+  5 urinish, daqiqada 1 / soatda 5 ta SMS). Ro'yxatdan o'tmagan raqam bilan "Kirish" yoki band raqam bilan ro'yxatdan o'tish
+  SMS yuborilmasdan rad etiladi (`NOT_REGISTERED` / `ALREADY_REGISTERED`), ilova to'g'ri tugmani taklif qiladi.
+- **Telefon eslab qoladi:** refresh token Android'da Capacitor Preferences (SharedPreferences) da saqlanadi, brauzerda localStorage'da.
+  Ilova keyingi ochilishlarda to'g'ri ichkariga kiradi. Chiqqandan keyin oxirgi hisob eslab qolinadi: "Qaytganingiz bilan" ekrani bir bosishda kod yuboradi.
 - **Sessiya:** access JWT (`ACCESS_TOKEN_TTL`, default 1h) + aylanadigan refresh token (`REFRESH_TTL_DAYS`, default 60, bazada faqat SHA-256),
   telefonda saqlanadi. Eski refresh token qayta ishlatilsa, hamma sessiyalar bekor qilinadi. `POST /auth/refresh`, `/auth/logout`, `/auth/logout-all`.
 - **Telegram'ni ulash:** ilovada Profil (sartaroshda Sozlamalar) → "Telegram'ni ulash" → `POST /me/telegram-link` →

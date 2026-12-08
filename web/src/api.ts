@@ -1,3 +1,5 @@
+import { getItem, removeItem, setItem } from './storage';
+
 const BASE = (import.meta.env.VITE_API_URL as string | undefined) || '/api/v1';
 /** Test builds (VITE_DEMO=true) answer every call from an in-app demo backend, no server needed. */
 export const DEMO = import.meta.env.VITE_DEMO === 'true';
@@ -211,31 +213,44 @@ let token: string | null = null;
 let refreshToken: string | null = null;
 let onSignedOut: (() => void) | null = null;
 const RT_KEY = 'navbat.rt';
+const ACCOUNT_KEY = 'navbat.account';
 
 export const setToken = (t: string | null) => {
   token = t;
 };
-/** Stores both tokens; the refresh token survives app restarts. */
+/** Reads the saved refresh token from durable storage; call once before the first request. */
+export async function loadSession(): Promise<string | null> {
+  refreshToken = await getItem(RT_KEY);
+  return refreshToken;
+}
+/** Stores both tokens; the refresh token survives app restarts (durable storage on Android). */
 export function setSession(r: { token: string; refreshToken?: string } | null) {
   token = r?.token ?? null;
   if (r?.refreshToken !== undefined || r === null) {
     refreshToken = r?.refreshToken ?? null;
-    try {
-      if (refreshToken) localStorage.setItem(RT_KEY, refreshToken);
-      else localStorage.removeItem(RT_KEY);
-    } catch {
-      /* storage unavailable: session lasts until the app closes */
-    }
+    void (refreshToken ? setItem(RT_KEY, refreshToken) : removeItem(RT_KEY));
   }
 }
 export function storedRefreshToken(): string | null {
-  if (refreshToken) return refreshToken;
+  return refreshToken;
+}
+
+/** The last account used on this phone, for the "welcome back" screen after signing out. */
+export interface RememberedAccount {
+  name: string;
+  phone: string;
+}
+export async function rememberedAccount(): Promise<RememberedAccount | null> {
   try {
-    return localStorage.getItem(RT_KEY);
+    const v = await getItem(ACCOUNT_KEY);
+    const a = v ? (JSON.parse(v) as RememberedAccount) : null;
+    return a?.phone ? a : null;
   } catch {
     return null;
   }
 }
+export const rememberAccount = (a: RememberedAccount) => setItem(ACCOUNT_KEY, JSON.stringify(a));
+export const forgetAccount = () => removeItem(ACCOUNT_KEY);
 /** Called when the session cannot be renewed (revoked, expired): the app shows the sign-in screen. */
 export const onSessionLost = (fn: (() => void) | null) => {
   onSignedOut = fn;
@@ -315,8 +330,10 @@ export const api = {
     dev: (b: { phone: string; name: string; role?: Role }) => req<AuthResult>('POST', '/auth/dev', b),
     refresh: (rt: string) => req<AuthResult>('POST', '/auth/refresh', { refreshToken: rt }),
     logout: (rt: string) => req<void>('POST', '/auth/logout', { refreshToken: rt }),
-    otpSend: (phone: string) => req<{ sent: true; retryAfterSec: number; devCode?: string }>('POST', '/auth/otp/send', { phone }),
-    otpVerify: (phone: string, code: string) => req<AuthResult & { isNew?: boolean }>('POST', '/auth/otp/verify', { phone, code }),
+    otpSend: (phone: string, purpose?: 'login' | 'register') =>
+      req<{ sent: true; retryAfterSec: number; devCode?: string }>('POST', '/auth/otp/send', { phone, purpose }),
+    otpVerify: (phone: string, code: string, name?: string) =>
+      req<AuthResult & { isNew?: boolean }>('POST', '/auth/otp/verify', { phone, code, name }),
   },
   me: () => req<Me>('GET', '/me'),
   updateMe: (b: { name: string }) => req<Me>('PATCH', '/me', b),

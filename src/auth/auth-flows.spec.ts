@@ -133,3 +133,29 @@ describe('TelegramLinkService + AccountsService', () => {
     expect(await t.accounts.linkTelegram('app-user', { id: 42 })).toEqual({ ok: false, reason: 'TELEGRAM_TAKEN' });
   });
 });
+
+describe('AuthService register / login purpose', () => {
+  async function setup() {
+    const { AuthService } = await import('./auth.module');
+    const prisma = fakePrisma('user', 'session', 'customer');
+    const accounts = new AccountsService(prisma as never);
+    const auth = new AuthService(prisma as never, config as never, new SessionsService(prisma as never, jwt, config as never), accounts);
+    return { prisma, auth };
+  }
+
+  it('login for an unknown number and register for a known one are refused before any SMS', async () => {
+    const t = await setup();
+    await expect(t.auth.checkPurpose('+998901112233', 'login')).rejects.toMatchObject({ status: 404 });
+    await t.auth.checkPurpose('+998901112233', 'register');
+    t.prisma.user.rows.push({ id: 'u1', name: 'Ali', phone: '+998901112233' });
+    await t.auth.checkPurpose('+998901112233', 'login');
+    await expect(t.auth.checkPurpose('+998901112233', 'register')).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('registration puts the name on the new account, so no onboarding is needed', async () => {
+    const t = await setup();
+    const r = await t.auth.loginWithPhone('+998905556677', undefined, 'Vali Aliyev');
+    expect(r.isNew).toBe(false);
+    expect(r.user.name).toBe('Vali Aliyev');
+  });
+});

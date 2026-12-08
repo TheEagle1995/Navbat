@@ -1,13 +1,13 @@
-import { Body, Controller, Delete, ForbiddenException, Get, Headers, HttpCode, Injectable, Module, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, ConflictException, Controller, Delete, ForbiddenException, NotFoundException, Get, Headers, HttpCode, Injectable, Module, Patch, Post, UseGuards } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { Throttle } from '@nestjs/throttler';
 import { Role, User } from '@prisma/client';
-import { IsEnum, IsOptional, IsString, Length, MaxLength } from 'class-validator';
+import { IsEnum, IsIn, IsOptional, IsString, Length, MaxLength } from 'class-validator';
 import { normalizePhone } from '../common/phone';
 import { PrismaService } from '../prisma/prisma.service';
 import { SmsService } from '../notifications/sms.service';
-import { AccountsService } from './accounts.service';
+import { AccountsService, PLACEHOLDER_NAME } from './accounts.service';
 import { AuthUser, CurrentUser, JwtAuthGuard } from './auth.guard';
 import { TelegramLinkService } from './telegram-link.service';
 import { OtpService } from './otp.service';
@@ -29,10 +29,14 @@ export class RefreshDto {
 }
 export class OtpSendDto {
   @IsString() @Length(9, 20) phone!: string;
+  /** login: the number must already have an account; register: it must not. Omitted: either. */
+  @IsOptional() @IsIn(['login', 'register']) purpose?: 'login' | 'register';
 }
 export class OtpVerifyDto {
   @IsString() @Length(9, 20) phone!: string;
   @IsString() @Length(6, 6) code!: string;
+  /** Registration: the name to put on the new account. */
+  @IsOptional() @IsString() @Length(2, 80) name?: string;
 }
 export class UpdateMeDto {
   @IsString() @Length(2, 80) name!: string;
@@ -57,9 +61,29 @@ export class AuthService {
     return this.issue(await this.accounts.findOrCreateByTelegram(tg), userAgent);
   }
 
-  /** `isNew`: the app asks for a name and whether this is a client or a barber. */
-  async loginWithPhone(phone: string, userAgent?: string) {
-    const { user, created } = await this.accounts.findOrCreateByPhone(phone);
+  /**
+   * Checked before an SMS is spent: "Kirish" for a number with no account, or
+   * "Ro'yxatdan o'tish" for one that already has an account, is answered right away.
+   */
+  async checkPurpose(phone: string, purpose?: 'login' | 'register') {
+    if (!purpose) return;
+    const user = await this.prisma.user.findUnique({ where: { phone }, select: { name: true } });
+    const registered = !!user && user.name !== PLACEHOLDER_NAME;
+    if (purpose === 'login' && !registered) {
+      throw new NotFoundException({ code: 'NOT_REGISTERED', message: "Bu raqam hali ro'yxatdan o'tmagan. Ro'yxatdan o'ting." });
+    }
+    if (purpose === 'register' && registered) {
+      throw new ConflictException({ code: 'ALREADY_REGISTERED', message: "Bu raqam allaqachon ro'yxatdan o'tgan. Kirish orqali kiring." });
+    }
+  }
+
+  /** `isNew`: the account still has no real name, the app finishes onboarding. */
+  async loginWithPhone(phone: string, userAgent?: string, name?: string) {
+    let { user, created } = await this.accounts.findOrCreateByPhone(phone);
+    if (name && created) {
+      user = await this.prisma.user.update({ where: { id: user.id }, data: { name: name.trim() } });
+      created = false;
+    }
     return { ...(await this.issue(user, userAgent)), isNew: created };
   }
 
@@ -126,14 +150,15 @@ export class AuthController {
 
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('otp/send')
-  otpSend(@Body() dto: OtpSendDto) {
+  async otpSend(@Body() dto: OtpSendDto) {
+    await this.auth.checkPurpose(this.otp.phoneOrThrow(dto.phone), dto.purpose);
     return this.otp.send(dto.phone);
   }
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('otp/verify')
   async otpVerify(@Body() dto: OtpVerifyDto, @Headers() h: Record<string, string>) {
-    return this.auth.loginWithPhone(await this.otp.verify(dto.phone, dto.code), ua(h));
+    return this.auth.loginWithPhone(await this.otp.verify(dto.phone, dto.code), ua(h), dto.name);
   }
 }
 

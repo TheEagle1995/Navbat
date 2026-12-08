@@ -374,20 +374,27 @@ function route(d: Db, method: string, path: string, q: URLSearchParams, body: Bo
   /* ----- SMS sign-in (demo: the code is always 123456, nothing is sent) ----- */
   const session = (u: User, isNew?: boolean) => ({ token: u.id, refreshToken: `demo-rt-${u.id}`, user: sessionUser(u), ...(isNew !== undefined ? { isNew } : {}) });
   if (method === 'POST' && path === '/auth/otp/send') {
-    normPhone(body.phone) ?? fail(400, "Telefon raqami noto'g'ri. Masalan: +998 90 123 45 67");
+    const phone = normPhone(body.phone) ?? fail(400, "Telefon raqami noto'g'ri. Masalan: +998 90 123 45 67");
+    const known = d.users.find((x) => x.phone === phone && x.name !== 'Mijoz');
+    if (body.purpose === 'login' && !known) fail(404, "Bu raqam hali ro'yxatdan o'tmagan. Ro'yxatdan o'ting.", 'NOT_REGISTERED');
+    if (body.purpose === 'register' && known) fail(409, "Bu raqam allaqachon ro'yxatdan o'tgan. Kirish orqali kiring.", 'ALREADY_REGISTERED');
     return { sent: true, retryAfterSec: 30, devCode: '123456' };
   }
   if (method === 'POST' && path === '/auth/otp/verify') {
     const phone = normPhone(body.phone) ?? fail(400, "Telefon raqami noto'g'ri");
     if (body.code !== '123456') fail(400, "Kod noto'g'ri yoki muddati tugagan", 'OTP_INVALID');
     let u = d.users.find((x) => x.phone === phone);
-    const created = !u;
+    let created = !u || u.name === 'Mijoz';
     if (!u) {
       u = { id: uid('u'), name: 'Mijoz', role: 'CLIENT', phone };
       d.users.push(u);
     }
+    if (created && typeof body.name === 'string' && body.name.trim().length >= 2) {
+      u.name = body.name.trim();
+      created = false;
+    }
     d.customers.forEach((c) => { if (c.phone === phone && !c.userId) c.userId = u!.id; });
-    return session(u, created || u.name === 'Mijoz');
+    return session(u, created);
   }
   if (method === 'POST' && path === '/auth/refresh') {
     const id = String(body.refreshToken ?? '').replace(/^demo-rt-/, '');
