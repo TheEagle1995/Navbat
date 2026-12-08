@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { api, BookingView, DEMO } from './api';
+import { api, BookingView, DEMO, errMsg } from './api';
 import { useAuth } from './auth';
 import { BarberList, BarberProfile, MyBookings, RegisterBarberSheet } from './client';
 import { ShopTab } from './shop';
@@ -41,8 +41,48 @@ function readDeepLink() {
   };
 }
 
+function SignOutSheet({ close }: { close: () => void }) {
+  const { signOut, user } = useAuth();
+  return (
+    <>
+      <h2>Hisobdan chiqasizmi?</h2>
+      <p className="muted" style={{ marginBottom: 12 }}>
+        {DEMO ? 'Boshqa rol bilan kirish uchun chiqing. Demo ma\'lumotlar saqlanib qoladi.' : `${user.name}, keyingi safar Telegram yoki SMS kod bilan qayta kirasiz. Navbatlaringiz saqlanib qoladi.`}
+      </p>
+      <div className="stack">
+        <button type="button" className="cta center" onClick={() => { close(); void signOut(); }}>Chiqish</button>
+        <button type="button" className="cta ghost center" onClick={close}>Qolish</button>
+      </div>
+    </>
+  );
+}
+
+function NameSheet({ close }: { close: () => void }) {
+  const { refresh } = useAuth();
+  const [name, setName] = useState('');
+  const [err, setErr] = useState('');
+  const save = async () => {
+    try {
+      await api.updateMe({ name: name.trim() });
+      await refresh();
+      close();
+    } catch (e) {
+      setErr(errMsg(e));
+    }
+  };
+  return (
+    <>
+      <h2>Ismingiz qanday?</h2>
+      <p className="muted" style={{ marginBottom: 12 }}>Sartarosh navbatingizni shu ism bilan ko'radi.</p>
+      <label className="fld"><span>Ism</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Masalan: Ali Valiyev" autoFocus /></label>
+      {err && <p className="err" role="alert">{err}</p>}
+      <button type="button" className="cta center" disabled={name.trim().length < 2} onClick={save}>Saqlash</button>
+    </>
+  );
+}
+
 function Shell() {
-  const { user } = useAuth();
+  const { user, inTelegram } = useAuth();
   const isBarber = user.role === 'BARBER';
   const { openSheet } = useUi();
   const [link] = useState(readDeepLink);
@@ -57,6 +97,12 @@ function Shell() {
   useEffect(() => {
     if (isBarber) setMode('barber');
   }, [isBarber]);
+
+  // SMS sign-in knows only the phone: ask for a name once, barbers see it on every booking.
+  useEffect(() => {
+    if (user.name === 'Mijoz') openSheet((close) => <NameSheet close={close} />);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user.id]);
 
   // An invite link opened by someone who is not a barber yet: create the profile first, then join.
   useEffect(() => {
@@ -89,8 +135,8 @@ function Shell() {
             <button type="button" aria-pressed={mode === 'client'} onClick={() => setMode('client')}>Mijoz</button>
           </div>
         )}
-        {DEMO && (
-          <button type="button" className="mini" onClick={() => window.location.reload()} aria-label="Demo: boshqa rol bilan kirish">Chiqish</button>
+        {!inTelegram && (
+          <button type="button" className="mini" onClick={() => openSheet((close) => <SignOutSheet close={close} />)} aria-label="Hisobdan chiqish">Chiqish</button>
         )}
       </header>
       <main id="view">

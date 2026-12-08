@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, errMsg, ShopDay, ShopView } from './api';
+import { api, ApiError, DEMO, errMsg, ProQuote, ShopDay, ShopView, SubscriptionView } from './api';
 import { addDays, dateKeyOf, dayShort, durLabel, hm, minutesOf, money } from './lib';
 import { haptic, tg } from './telegram';
 import { Avatar, DayStrip, Empty, Icon, QueryError, Skeletons, useUi } from './ui';
@@ -16,6 +16,193 @@ function inviteLink(code: string) {
   u.hash = '';
   u.searchParams.set('join', code);
   return u.toString();
+}
+
+/* ====================== Pro plan ====================== */
+const proOn = (shop: ShopView) => shop.pro.status === 'ACTIVE' || shop.pro.status === 'TRIALING';
+const isProRequired = (e: unknown) => e instanceof ApiError && e.code === 'PRO_REQUIRED';
+const fmtDate = (iso: string | null) => {
+  if (!iso) return '';
+  const k = dateKeyOf(iso);
+  return k.slice(0, 4) === dateKeyOf(new Date()).slice(0, 4) ? dayShort(k) : `${dayShort(k)} ${k.slice(0, 4)}`;
+};
+
+function ProBanner({ shop }: { shop: ShopView }) {
+  const { openSheet } = useUi();
+  const p = shop.pro;
+  const text =
+    p.status === 'TRIALING'
+      ? `Pro sinov: ${p.daysLeft} kun qoldi`
+      : p.status === 'ACTIVE'
+        ? `Pro faol, ${fmtDate(p.activeUntil)} gacha`
+        : 'Pro obuna tugagan';
+  const tone = p.status === 'ACTIVE' ? 'ok' : p.status === 'TRIALING' && p.daysLeft > 3 ? 'trial' : 'warn';
+  return (
+    <button type="button" className={`probanner ${tone}`} onClick={() => openSheet((close) => <SubscriptionSheet close={close} />)}>
+      <span className="grow">
+        <strong>{text}</strong>
+        <small>{p.status === 'ACTIVE' ? "Obunani boshqarish va to'lovlar" : 'Jamoa funksiyalarini davom ettirish uchun obunani faollashtiring'}</small>
+      </span>
+      <span className="probanner-cta">{p.status === 'ACTIVE' ? 'Obuna' : 'Faollashtirish'}</span>
+    </button>
+  );
+}
+
+/** Shown in place of a team feature when the shop has no active Pro. */
+function Paywall({ compact = false }: { compact?: boolean }) {
+  const { openSheet } = useUi();
+  const shop = useQuery({ queryKey: ['shop'], queryFn: api.shop.mine });
+  const owner = shop.data?.role === 'owner';
+  return (
+    <div className={`paywall ${compact ? 'compact' : ''}`}>
+      <strong>Bu Pro funksiyasi</strong>
+      {!compact && (
+        <ul>
+          <li>Har bir ustaning bugungi kuni bir ekranda</li>
+          <li>Tushum, kelmaganlar va yangi mijozlar statistikasi</li>
+          <li>Ustaning nomidan navbat qo'shish</li>
+          <li>Yangi ustalarni taklif qilish</li>
+        </ul>
+      )}
+      <p className="muted">Ustalarning o'z rejasi va mijozlari obunasiz ham ishlayveradi.</p>
+      {owner ? (
+        <button type="button" className="cta center" onClick={() => openSheet((close) => <SubscriptionSheet close={close} />)}>Pro'ni faollashtirish</button>
+      ) : (
+        <p className="muted">Obunani sartaroshxona egasi faollashtiradi.</p>
+      )}
+    </div>
+  );
+}
+
+function SubscriptionSheet({ close }: { close: () => void }) {
+  const { toast } = useUi();
+  const qc = useQueryClient();
+  const sub = useQuery({ queryKey: ['subscription'], queryFn: api.subscription.get });
+  const [pick, setPick] = useState<ProQuote['months']>(3);
+  const [pending, setPending] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+
+  const done = () => {
+    haptic('success');
+    qc.invalidateQueries({ queryKey: ['shop'] });
+    qc.invalidateQueries({ queryKey: ['subscription'] });
+    qc.invalidateQueries({ queryKey: ['shopDay'] });
+    qc.invalidateQueries({ queryKey: ['shopStats'] });
+    setPending(null);
+    close();
+    toast("To'lov qabul qilindi. Pro faollashdi.");
+  };
+
+  // After the user returns from Payme, the order flips to PAID when Payme calls our server.
+  useEffect(() => {
+    if (!pending) return;
+    let stop = false;
+    const tick = async () => {
+      try {
+        const p = await api.subscription.payment(pending);
+        if (stop) return;
+        if (p.status === 'PAID') done();
+        else if (p.status === 'CANCELLED') {
+          setPending(null);
+          setErr("To'lov bekor qilindi. Qayta urinib ko'rishingiz mumkin.");
+        }
+      } catch {
+        /* retry on next tick */
+      }
+    };
+    const t = window.setInterval(tick, 3000);
+    const vis = () => document.visibilityState === 'visible' && tick();
+    document.addEventListener('visibilitychange', vis);
+    return () => {
+      stop = true;
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', vis);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending]);
+
+  const pay = useMutation({
+    mutationFn: () => api.subscription.checkout(pick),
+    onSuccess: (r) => {
+      setErr('');
+      if (r.paid) return done(); // demo build
+      setPending(r.paymentId);
+      if (r.checkoutUrl) window.open(r.checkoutUrl, '_blank', 'noopener');
+    },
+    onError: (e) => setErr(errMsg(e)),
+  });
+
+  if (sub.isLoading) return <Skeletons n={3} />;
+  if (sub.error || !sub.data) return <QueryError error={sub.error} retry={() => sub.refetch()} />;
+  const s: SubscriptionView = sub.data;
+  const chosen = s.options.find((o) => o.months === pick);
+  const statusLine =
+    s.status === 'ACTIVE' ? `Faol, ${fmtDate(s.activeUntil)} gacha` : s.status === 'TRIALING' ? `Bepul sinov, ${s.daysLeft} kun qoldi` : 'Tugagan';
+
+  return (
+    <>
+      <h2>Navbat Pro</h2>
+      <div className="sum">
+        <div className="r"><span>Holat</span><b>{statusLine}</b></div>
+        {s.barbers != null && <div className="r"><span>Ustalar</span><b className="num">{s.barbers}</b></div>}
+        {s.pricePerSeatUzs != null && <div className="r"><span>Narx</span><b className="num">{money(s.pricePerSeatUzs)} / usta / oy</b></div>}
+      </div>
+      {!s.isOwner ? (
+        <p className="muted">Obunani sartaroshxona egasi boshqaradi.</p>
+      ) : (
+        <>
+          <fieldset>
+            <legend>Muddat</legend>
+            <div className="plans">
+              {s.options.map((o) => (
+                <button key={o.months} type="button" className="plan" aria-pressed={pick === o.months} onClick={() => setPick(o.months)}>
+                  <span className="plan-m">{o.months} oy</span>
+                  <b className="num">{money(o.amountUzs)}</b>
+                  <small className="num">{money(o.monthlyUzs)} / oy</small>
+                  {o.discountPct > 0 && <em>-{o.discountPct}%</em>}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          {chosen && <p className="muted small">{chosen.seats} usta hisobidan. Muddat hozirgi obuna yoki sinov tugagan kundan boshlab qo'shiladi.</p>}
+          {pending ? (
+            <div className="waiting" role="status"><i aria-hidden="true" />To'lov kutilmoqda. Payme'da to'lab, ilovaga qayting.</div>
+          ) : null}
+          {err && <p className="err" role="alert">{err}</p>}
+          {!s.paymentsEnabled && !DEMO ? (
+            <p className="note-box">Onlayn to'lov hali ulanmagan. Naqd yoki o'tkazma orqali to'lash uchun administrator bilan bog'laning.</p>
+          ) : (
+            <button type="button" className="cta center" disabled={pay.isPending || !chosen} onClick={() => pay.mutate()}>
+              {DEMO ? "Demo: to'lovni tasdiqlash" : `Payme orqali to'lash${chosen ? `, ${money(chosen.amountUzs)}` : ''}`}
+            </button>
+          )}
+          {s.payments.length > 0 && (
+            <>
+              <div className="grp">To'lovlar</div>
+              <div className="sum">
+                {s.payments.map((p) => (
+                  <div className="r" key={p.id}><span>{fmtDate(p.paidAt)}, {p.months} oy</span><b className="num">{money(p.amountUzs)}</b></div>
+                ))}
+              </div>
+            </>
+          )}
+          {DEMO && <DemoExpire close={close} />}
+        </>
+      )}
+    </>
+  );
+}
+
+/** Demo build only: end the plan to see what members and owners get without Pro. */
+function DemoExpire({ close }: { close: () => void }) {
+  const qc = useQueryClient();
+  const run = async () => {
+    const { demoExpirePro } = await import('./demo');
+    demoExpirePro();
+    await qc.invalidateQueries();
+    close();
+  };
+  return <button type="button" className="mini" style={{ marginTop: 12 }} onClick={run}>Demo: obunani tugatish</button>;
 }
 
 /* ====================== entry ====================== */
@@ -48,7 +235,7 @@ function NoShop() {
         <Icon name="store" />
         <div className="grow">
           <strong>Sartaroshxonam bor</strong>
-          <small>Yarating va ustalarni kod orqali taklif qiling.</small>
+          <small>Yarating va ustalarni kod orqali taklif qiling. Jamoa funksiyalari Pro obunada, birinchi 14 kun bepul.</small>
         </div>
       </div>
       <button type="button" className="cta center" onClick={() => openSheet((close) => <CreateShopSheet close={close} />)}>Sartaroshxona yaratish</button>
@@ -125,6 +312,9 @@ function MemberView({ shop }: { shop: ShopView }) {
     <section className="pad">
       <h1 className="display">{shop.name}</h1>
       <p className="sub">{shop.address || shop.city}</p>
+      {!proOn(shop) && (
+        <p className="note-box">Sartaroshxonaning Pro obunasi tugagan. O'z rejangiz va mijozlaringiz bilan ishlashda davom etasiz; jamoa funksiyalari egasi obunani yangilaganda qaytadi.</p>
+      )}
       <div className="sect">Jamoa</div>
       <TeamList shop={shop} />
       <button type="button" className="cta ghost center" style={{ marginTop: 16, color: 'var(--red)' }} onClick={() => openSheet((close) => <LeaveSheet shop={shop} close={close} />)}>
@@ -190,12 +380,21 @@ function OwnerView({ shop }: { shop: ShopView }) {
     <section className="pad">
       <h1 className="display">{shop.name}</h1>
       <p className="sub">{shop.barbers.length} usta{shop.address ? `, ${shop.address}` : ''}</p>
+      <ProBanner shop={shop} />
       <div className="seg wide" role="group" aria-label="Bo'lim">
         {([['day', 'Bugungi kun'], ['stats', 'Statistika'], ['team', 'Jamoa']] as [OwnerPane, string][]).map(([k, l]) => (
           <button key={k} type="button" aria-pressed={pane === k} onClick={() => setPane(k)}>{l}</button>
         ))}
       </div>
-      {pane === 'day' ? <ShopDayPane onOpen={(id, name) => setFocus({ id, name })} /> : pane === 'stats' ? <StatsPane /> : <TeamPane shop={shop} />}
+      {pane === 'team' ? (
+        <TeamPane shop={shop} />
+      ) : !proOn(shop) ? (
+        <Paywall />
+      ) : pane === 'day' ? (
+        <ShopDayPane onOpen={(id, name) => setFocus({ id, name })} />
+      ) : (
+        <StatsPane />
+      )}
     </section>
   );
 }
@@ -222,7 +421,7 @@ function ShopDayPane({ onOpen }: { onOpen: (id: string, name: string) => void })
     <>
       <DayStrip selected={date} today={today} onSelect={setDate} />
       {day.isLoading && <Skeletons n={3} />}
-      {day.error && <QueryError error={day.error} retry={() => day.refetch()} />}
+      {day.error && (isProRequired(day.error) ? <Paywall /> : <QueryError error={day.error} retry={() => day.refetch()} />)}
       {day.data && (
         <>
           <div className="stats">
@@ -319,7 +518,7 @@ function TeamMemberPlan({ id, name, onBack }: { id: string; name: string; onBack
         <p className="scope-note">Siz <b>{name}</b> rejasida ishlayapsiz. Qo'shgan navbatlaringiz uning kalendariga tushadi va unga xabar boradi.</p>
       </div>
       {self.isLoading && <section className="pad"><Skeletons n={3} /></section>}
-      {self.error && <section className="pad"><QueryError error={self.error} retry={() => self.refetch()} /></section>}
+      {self.error && <section className="pad">{isProRequired(self.error) ? <Paywall /> : <QueryError error={self.error} retry={() => self.refetch()} />}</section>}
       {self.data && <Plan me={self.data} asBarberId={id} />}
     </>
   );
@@ -349,7 +548,7 @@ function StatsPane() {
         {PERIODS[p].days === 1 ? dayShort(today) : `${dayShort(from)} – ${dayShort(today)}`}. Tushum faqat tugagan navbatlardan.
       </p>
       {st.isLoading && <Skeletons n={3} />}
-      {st.error && <QueryError error={st.error} retry={() => st.refetch()} />}
+      {st.error && (isProRequired(st.error) ? <Paywall /> : <QueryError error={st.error} retry={() => st.refetch()} />)}
       {t && st.data && (
         <>
           <div className="kpis">
@@ -413,7 +612,8 @@ function TeamPane({ shop }: { shop: ShopView }) {
 
   return (
     <>
-      <div className="invite">
+      {!proOn(shop) && <Paywall compact />}
+      <div className="invite" aria-disabled={!proOn(shop)} style={proOn(shop) ? undefined : { opacity: 0.55 }}>
         <small>Ustalarni taklif qilish kodi</small>
         {code ? <b className="code">{code}</b> : <b className="code muted">yo'q</b>}
         <div className="invite-acts">

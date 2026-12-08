@@ -1,3 +1,4 @@
+import { BillingModule } from '../billing/billing.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import {
   Body,
@@ -121,7 +122,7 @@ export class MeBarberController {
 }
 
 @Module({
-  imports: [AuthModule, BookingsModule, NotificationsModule],
+  imports: [AuthModule, BookingsModule, NotificationsModule, BillingModule],
   controllers: [BarbersController, MeBarberController],
   providers: [BarbersService],
   exports: [BarbersService],

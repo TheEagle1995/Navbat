@@ -6,6 +6,12 @@ export function validateEnv(env: Record<string, unknown>): Record<string, unknow
   if (env.NODE_ENV === 'production' && env.AUTH_DEV_ENABLED === 'true') {
     throw new Error('AUTH_DEV_ENABLED must not be true in production');
   }
+  if (env.NODE_ENV === 'production' && String(env.TELEGRAM_WEBHOOK_SECRET ?? '').length < 16) {
+    throw new Error('TELEGRAM_WEBHOOK_SECRET (16+ chars) is required in production: it authenticates bot updates');
+  }
+  if (env.NODE_ENV === 'production' && env.PAYME_MERCHANT_ID && String(env.PAYME_KEY ?? '').length < 8) {
+    throw new Error('PAYME_KEY is required when PAYME_MERCHANT_ID is set');
+  }
   return env;
 }
 

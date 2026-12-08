@@ -23,6 +23,10 @@ import { randomInt } from 'node:crypto';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles, RolesGuard } from '../auth/auth.guard';
 import { AvailabilityModule, AvailabilityService } from '../availability/availability.module';
 import { addDays, dateKeyOf, isDateKey, localMidnightUtc, toLocalMinutes } from '../common/tz';
+import { BillingModule } from '../billing/billing.module';
+import { BillingService } from '../billing/billing.service';
+import { proState } from '../billing/plans';
+import { assertShopPro } from '../billing/pro';
 import { PrismaService } from '../prisma/prisma.service';
 
 /* ---------- dto ---------- */
@@ -59,6 +63,7 @@ export class ShopsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly availability: AvailabilityService,
+    private readonly billing: BillingService,
   ) {}
 
   private async ctx(userId: string): Promise<Ctx> {
@@ -95,8 +100,11 @@ export class ShopsService {
       include: { _count: { select: { services: { where: { active: true } } } } },
       orderBy: { createdAt: 'asc' },
     });
+    const sub = await this.prisma.subscription.findUnique({ where: { shopId: c.shop.id } });
+    const pro = proState(sub);
     return {
       id: c.shop.id,
+      pro: { status: pro.status, activeUntil: pro.activeUntil, daysLeft: pro.daysLeft },
       name: c.shop.name,
       city: c.shop.city,
       address: c.shop.address,
@@ -124,6 +132,7 @@ export class ShopsService {
           data: { name: dto.name.trim(), city: dto.city?.trim() || 'Toshkent', address: dto.address?.trim() || null, ownerId: userId, inviteCode },
         });
         await tx.barber.update({ where: { id: c.barber.id }, data: { shopId: shop.id } });
+        await this.billing.startTrial(shop.id, userId, tx);
       }),
     );
     return this.mine(userId);
@@ -144,6 +153,7 @@ export class ShopsService {
 
   async rotateInvite(userId: string) {
     const shop = await this.owned(userId);
+    await assertShopPro(this.prisma, shop.id, "Ustalarni taklif qilish Pro obunada ishlaydi. Obunani yangilang.");
     await this.withFreshCode((inviteCode) => this.prisma.shop.update({ where: { id: shop.id }, data: { inviteCode } }));
     return this.mine(userId);
   }
@@ -153,6 +163,7 @@ export class ShopsService {
     if (c.shop) throw new ConflictException({ code: 'ALREADY_IN_SHOP', message: "Avval hozirgi sartaroshxonadan chiqing" });
     const shop = await this.prisma.shop.findUnique({ where: { inviteCode: dto.code.toUpperCase() } });
     if (!shop) throw new NotFoundException({ code: 'BAD_CODE', message: "Kod noto'g'ri yoki eskirgan. Egasidan yangi kod so'rang." });
+    await assertShopPro(this.prisma, shop.id, "Bu sartaroshxonaning Pro obunasi tugagan. Egasidan obunani yangilashni so'rang.");
     const size = await this.prisma.barber.count({ where: { shopId: shop.id } });
     if (size >= MAX_BARBERS) throw new BadRequestException("Sartaroshxonada joy qolmagan");
     await this.prisma.barber.update({ where: { id: c.barber.id }, data: { shopId: shop.id } });
@@ -186,6 +197,7 @@ export class ShopsService {
   async day(userId: string, dateKey: string) {
     if (!isDateKey(dateKey)) throw new BadRequestException("Sana noto'g'ri (YYYY-MM-DD)");
     const shop = await this.owned(userId);
+    await assertShopPro(this.prisma, shop.id);
     const now = new Date();
     const isToday = dateKey === dateKeyOf(now);
     const nowMin = isToday ? Math.ceil(toLocalMinutes(now, dateKey)) : 0;
@@ -246,6 +258,7 @@ export class ShopsService {
     if (!isDateKey(from) || !isDateKey(to) || from > to) throw new BadRequestException("Sana oralig'i noto'g'ri");
     if (addDays(from, MAX_STATS_DAYS) < to) throw new BadRequestException(`Oraliq ${MAX_STATS_DAYS} kundan oshmasin`);
     const shop = await this.owned(userId);
+    await assertShopPro(this.prisma, shop.id);
     const gte = localMidnightUtc(from);
     const lt = localMidnightUtc(addDays(to, 1));
     const barbers = await this.prisma.barber.findMany({ where: { shopId: shop.id }, orderBy: { createdAt: 'asc' } });
@@ -358,7 +371,7 @@ export class ShopsController {
 }
 
 @Module({
-  imports: [AvailabilityModule],
+  imports: [AvailabilityModule, BillingModule],
   controllers: [ShopsController],
   providers: [ShopsService],
 })

@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Barber } from '@prisma/client';
 import { isUUID } from 'class-validator';
+import { assertShopPro } from '../billing/pro';
 import { PrismaService } from '../prisma/prisma.service';
 
 /**
@@ -13,7 +14,13 @@ export async function resolveActingBarber(prisma: PrismaService, userId: string,
   if (asBarberId !== undefined && asBarberId !== '') {
     if (!isUUID(asBarberId)) throw new BadRequestException("barberId noto'g'ri");
     const target = await prisma.barber.findUnique({ where: { id: asBarberId }, include: { shop: { select: { ownerId: true } } } });
-    if (target && (target.userId === userId || target.shop?.ownerId === userId)) {
+    if (target && target.userId === userId) {
+      const { shop: _shop, ...barber } = target;
+      return barber;
+    }
+    if (target && target.shopId && target.shop?.ownerId === userId) {
+      // Working a team member's calendar is a team feature.
+      await assertShopPro(prisma, target.shopId);
       const { shop: _shop, ...barber } = target;
       return barber;
     }

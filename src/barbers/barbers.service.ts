@@ -4,6 +4,7 @@ import { Barber } from '@prisma/client';
 import { AuthService } from '../auth/auth.module';
 import { BookingsService } from '../bookings/bookings.service';
 import { addDays, dateKeyOf, fromLocalMinutes, isoWeekday, toLocalMinutes } from '../common/tz';
+import { BillingService } from '../billing/billing.service';
 import { resolveActingBarber } from '../common/acting-barber';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -26,6 +27,7 @@ export class BarbersService {
     private readonly auth: AuthService,
     private readonly bookings: BookingsService,
     private readonly notifications: NotificationsService,
+    private readonly billing: BillingService,
   ) {}
 
   async list(q?: string) {
@@ -86,6 +88,7 @@ export class BarbersService {
             data: { name: dto.shopName, city: dto.city ?? 'Toshkent', address: dto.address, ownerId: userId, inviteCode: randomInviteCode() },
           })
         : null;
+      if (shop) await this.billing.startTrial(shop.id, userId, tx);
       const barber = await tx.barber.create({ data: { userId, shopId: shop?.id, displayName: dto.displayName } });
       // Sensible default: Monday to Saturday, 09:00-18:00. The barber adjusts it in settings.
       await tx.workingHours.createMany({

@@ -27,12 +27,14 @@ interface Booking {
   status: Status; source: Source; priceUzs: number; notes: string | null; rating: number | null;
 }
 interface Wait { id: string; barberId: string; userId: string; serviceId: string; dateKey: string; fromMin: number; toMin: number; status: 'ACTIVE' | 'BOOKED' | 'CANCELLED'; createdAt: string }
+interface Sub { shopId: string; trialEndsAt: string | null; paidUntil: string | null }
+interface Pay { id: string; shopId: string; months: number; seats: number; amountUzs: number; paidAt: string }
 interface Db {
-  v: 1; users: User[]; shops: Shop[]; barbers: Barber[]; services: Service[]; hours: Hours[]; timeOff: TimeOff[];
+  v: 2; subs: Sub[]; payments: Pay[]; users: User[]; shops: Shop[]; barbers: Barber[]; services: Service[]; hours: Hours[]; timeOff: TimeOff[];
   customers: Customer[]; bookings: Booking[]; waitlist: Wait[];
 }
 
-const KEY = 'navbat-demo-v1';
+const KEY = 'navbat-demo-v2';
 export const DEMO_USERS = { client: 'u-ali', owner: 'u-jasur', barber: 'u-bekzod' } as const;
 
 /* ---------- ids and seeded randomness ---------- */
@@ -140,7 +142,8 @@ function seed(): Db {
     c.visitsCount = done.length;
     c.lastVisitAt = done.map((b) => b.startsAt).sort().pop() ?? null;
   }
-  return { v: 1, users, shops, barbers, services, hours, timeOff: [], customers, bookings, waitlist: [] };
+  const subs: Sub[] = [{ shopId: 'sh-1', trialEndsAt: new Date(Date.now() + 9 * 864e5).toISOString(), paidUntil: null }];
+  return { v: 2, subs, payments: [], users, shops, barbers, services, hours, timeOff: [], customers, bookings, waitlist: [] };
 }
 
 /* ---------- persistence ---------- */
@@ -151,7 +154,7 @@ function load(): Db {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Db;
-      if (parsed.v === 1) return (db = parsed);
+      if (parsed.v === 2) return (db = parsed);
     }
   } catch {
     /* storage unavailable: start fresh in memory */
@@ -167,6 +170,14 @@ function save() {
     /* ignore */
   }
 }
+/** Ends the demo shop's Pro plan so the no-Pro screens can be tried. */
+export function demoExpirePro() {
+  const d = load();
+  const past = new Date(Date.now() - 864e5).toISOString();
+  d.subs.forEach((s) => { s.trialEndsAt = past; s.paidUntil = null; });
+  save();
+}
+
 export function resetDemo() {
   try {
     localStorage.removeItem(KEY);
@@ -270,7 +281,11 @@ function actingBarber(d: Db, u: User, as?: string | null): Barber {
   if (as) {
     const t = d.barbers.find((b) => b.id === as);
     const shop = t && d.shops.find((s) => s.id === t.shopId);
-    if (t && (t.userId === u.id || shop?.ownerId === u.id)) return t;
+    if (t && t.userId === u.id) return t;
+    if (t && shop?.ownerId === u.id) {
+      assertPro(d, shop.id);
+      return t;
+    }
     fail(403, 'Bu usta sizning sartaroshxonangizda emas');
   }
   return d.barbers.find((b) => b.userId === u.id) ?? fail(403, 'Sartarosh profili topilmadi');
@@ -301,7 +316,8 @@ function shopView(d: Db, u: User) {
   if (!me || !shop) return null;
   const owner = shop.ownerId === u.id;
   return {
-    id: shop.id, name: shop.name, city: shop.city, address: shop.address, role: owner ? 'owner' : 'member', inviteCode: owner ? shop.inviteCode : null,
+    id: shop.id, name: shop.name, city: shop.city, address: shop.address, role: owner ? 'owner' : 'member',
+    pro: (({ status, activeUntil, daysLeft }) => ({ status, activeUntil, daysLeft }))(proOf(d, shop.id)), inviteCode: owner ? shop.inviteCode : null,
     barbers: d.barbers.filter((b) => b.shopId === shop.id).map((b) => ({
       id: b.id, displayName: b.displayName, isMe: b.id === me.id, isOwner: b.userId === shop.ownerId, active: true,
       servicesCount: d.services.filter((s) => s.barberId === b.id && s.active).length, ...ratingOf(d, b.id),
@@ -315,6 +331,30 @@ function ownedShop(d: Db, u: User): Shop {
   if (shop!.ownerId !== u.id) fail(403, 'Bu amal faqat sartaroshxona egasi uchun');
   return shop!;
 }
+function proOf(d: Db, shopId: string) {
+  const s = d.subs.find((x) => x.shopId === shopId);
+  const now = Date.now();
+  const paid = s?.paidUntil && Date.parse(s.paidUntil) > now ? s.paidUntil : null;
+  const trial = s?.trialEndsAt && Date.parse(s.trialEndsAt) > now ? s.trialEndsAt : null;
+  const until = [paid, trial].filter(Boolean).sort().pop() ?? null;
+  const status = !s ? 'NONE' : paid ? 'ACTIVE' : trial ? 'TRIALING' : 'EXPIRED';
+  return { status, activeUntil: until, daysLeft: until ? Math.ceil((Date.parse(until) - now) / 864e5) : 0, sub: s };
+}
+function assertPro(d: Db, shopId: string, message = "Bu jamoa funksiyasi. Sartaroshxonaning Pro obunasini faollashtiring.") {
+  const st = proOf(d, shopId).status;
+  if (st !== 'ACTIVE' && st !== 'TRIALING') fail(402, message, 'PRO_REQUIRED');
+}
+function startTrial(d: Db, shopId: string) {
+  if (!d.subs.some((s) => s.shopId === shopId)) d.subs.push({ shopId, trialEndsAt: new Date(Date.now() + 14 * 864e5).toISOString(), paidUntil: null });
+}
+const PRICE = 59000;
+const DISC: Record<number, number> = { 1: 0, 3: 0, 6: 10, 12: 20 };
+function quoteOf(barbers: number, months: number) {
+  const seats = Math.max(2, barbers);
+  const amountUzs = Math.round((PRICE * seats * months * (100 - DISC[months])) / 100 / 100) * 100;
+  return { months, seats, discountPct: DISC[months], amountUzs, monthlyUzs: Math.round(amountUzs / months / 100) * 100 };
+}
+
 const newCode = () => Array.from({ length: 8 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
 
 /* ---------- router ---------- */
@@ -332,7 +372,8 @@ function route(d: Db, method: string, path: string, q: URLSearchParams, body: Bo
   if (method === 'POST' && path === '/auth/telegram') fail(400, 'Demo rejimida Telegram orqali kirish yo\'q');
 
   const u = userOf(d, token);
-  if (method === 'GET' && path === '/me') return { ...sessionUser(u), barberId: d.barbers.find((b) => b.userId === u.id)?.id ?? null };
+  if (method === 'PATCH' && path === '/me') { u.name = String(body.name ?? u.name).trim(); }
+  if ((method === 'GET' || method === 'PATCH') && path === '/me') return { ...sessionUser(u), barberId: d.barbers.find((b) => b.userId === u.id)?.id ?? null };
 
   /* ----- public barbers ----- */
   if (method === 'GET' && path === '/barbers') {
@@ -352,6 +393,7 @@ function route(d: Db, method: string, path: string, q: URLSearchParams, body: Bo
     if (body.shopName) {
       shopId = uid('sh');
       d.shops.push({ id: shopId, name: body.shopName, city: body.city ?? 'Toshkent', address: null, ownerId: u.id, inviteCode: newCode() });
+      startTrial(d, shopId);
     }
     const id = uid('b');
     d.barbers.push({ id, userId: u.id, shopId, displayName: body.displayName, bio: null, smsFallback: true, slotStepMin: 15, bufferMin: 0, createdAt: new Date().toISOString() });
@@ -577,12 +619,14 @@ function shopRoute(d: Db, u: User, method: string, path: string, q: URLSearchPar
     if (me.shopId) fail(409, "Siz allaqachon sartaroshxonaga a'zosiz", 'ALREADY_IN_SHOP');
     const id = uid('sh');
     d.shops.push({ id, name: body.name, city: body.city ?? 'Toshkent', address: body.address ?? null, ownerId: u.id, inviteCode: newCode() });
+    startTrial(d, id);
     me.shopId = id;
     return shopView(d, u);
   }
   if (path === '/me/shop/join' && method === 'POST') {
     if (me.shopId) fail(409, 'Avval hozirgi sartaroshxonadan chiqing', 'ALREADY_IN_SHOP');
     const shop = d.shops.find((s) => s.inviteCode === String(body.code).toUpperCase()) ?? fail(404, "Kod noto'g'ri yoki eskirgan. Egasidan yangi kod so'rang.", 'BAD_CODE');
+    assertPro(d, shop.id, "Bu sartaroshxonaning Pro obunasi tugagan. Egasidan obunani yangilashni so'rang.");
     me.shopId = shop.id;
     return shopView(d, u);
   }
@@ -592,12 +636,41 @@ function shopRoute(d: Db, u: User, method: string, path: string, q: URLSearchPar
     me.shopId = null;
     return undefined;
   }
+  if (path === '/me/shop/subscription' && method === 'GET') {
+    const mine = d.shops.find((s) => s.id === me.shopId) ?? fail(404, "Siz hali sartaroshxonaga a'zo emassiz");
+    const p = proOf(d, mine.id);
+    const owner = mine.ownerId === u.id;
+    const barbers = d.barbers.filter((b) => b.shopId === mine.id).length;
+    return {
+      status: p.status, activeUntil: p.activeUntil, daysLeft: p.daysLeft, trialEndsAt: p.sub?.trialEndsAt ?? null, paidUntil: p.sub?.paidUntil ?? null, isOwner: owner,
+      ...(owner ? { barbers, pricePerSeatUzs: PRICE } : {}),
+      options: owner ? [1, 3, 6, 12].map((m) => quoteOf(barbers, m)) : [],
+      payments: owner ? d.payments.filter((x) => x.shopId === mine.id).slice().reverse().map((x) => ({ ...x, provider: 'PAYME' })) : [],
+      paymentsEnabled: owner,
+    };
+  }
   const shop = ownedShop(d, u);
+  if (path === '/me/shop/subscription/checkout' && method === 'POST') {
+    // Demo: the payment succeeds at once. The real server returns a Payme checkout link.
+    const q = quoteOf(d.barbers.filter((b) => b.shopId === shop.id).length, Number(body.months));
+    let sub = d.subs.find((s) => s.shopId === shop.id);
+    if (!sub) d.subs.push((sub = { shopId: shop.id, trialEndsAt: null, paidUntil: null }));
+    const start = Math.max(Date.now(), sub.paidUntil ? Date.parse(sub.paidUntil) : 0, sub.trialEndsAt ? Date.parse(sub.trialEndsAt) : 0);
+    sub.paidUntil = new Date(start + q.months * 30 * 864e5).toISOString();
+    const pay = { id: uid('pay'), shopId: shop.id, months: q.months, seats: q.seats, amountUzs: q.amountUzs, paidAt: new Date().toISOString() };
+    d.payments.push(pay);
+    return { paymentId: pay.id, amountUzs: q.amountUzs, months: q.months, seats: q.seats, checkoutUrl: null, paid: true };
+  }
+  if (path.startsWith('/me/shop/subscription/payments/') && method === 'GET') {
+    const pay = d.payments.find((x) => x.id === path.split('/').pop()) ?? fail(404, 'Topilmadi');
+    return { id: pay.id, status: 'PAID', months: pay.months, amountUzs: pay.amountUzs, paidAt: pay.paidAt };
+  }
   if (path === '/me/shop' && method === 'PATCH') {
     Object.assign(shop, body);
     return shopView(d, u);
   }
   if (path === '/me/shop/invite' && method === 'POST') {
+    assertPro(d, shop.id, 'Ustalarni taklif qilish Pro obunada ishlaydi. Obunani yangilang.');
     shop.inviteCode = newCode();
     return shopView(d, u);
   }
@@ -609,6 +682,7 @@ function shopRoute(d: Db, u: User, method: string, path: string, q: URLSearchPar
     return undefined;
   }
   if (path === '/me/shop/day' && method === 'GET') {
+    assertPro(d, shop.id);
     const k = q.get('date')!;
     const isToday = k === dateKeyOf(new Date());
     const nowMin = isToday ? minutesOf(new Date()) : 0;
@@ -626,6 +700,7 @@ function shopRoute(d: Db, u: User, method: string, path: string, q: URLSearchPar
     return { date: k, totals: { count: rows.reduce((s, r) => s + r.summary.count, 0), incomeUzs: rows.reduce((s, r) => s + r.summary.incomeUzs, 0), freeMin: rows.reduce((s, r) => s + r.freeMin, 0) }, barbers: rows };
   }
   if (path === '/me/shop/stats' && method === 'GET') {
+    assertPro(d, shop.id);
     const from = q.get('from')!;
     const to = q.get('to')!;
     const inRange = (iso: string) => { const k = dateKeyOf(iso); return k >= from && k <= to; };

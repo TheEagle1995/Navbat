@@ -1,3 +1,4 @@
+import { BillingModule } from './billing/billing.module';
 import { ShopsModule } from './shops/shops.module';
 import { WaitlistModule } from './waitlist/waitlist.module';
 import { BullModule } from '@nestjs/bullmq';
@@ -46,6 +47,7 @@ export class HealthController {
     TelegramModule,
     WaitlistModule,
     ShopsModule,
+    BillingModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

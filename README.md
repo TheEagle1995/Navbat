@@ -125,3 +125,33 @@ Sxemaga `Shop.inviteCode` qo'shilgan: `npx prisma migrate dev --name shop_invite
 
 Demo rejim (`VITE_DEMO=true`, `.env.demo`): kirish ekranida Mijoz / Sartaroshxona egasi / Usta tanlanadi,
 hamma API chaqiruvlari ilova ichidagi `src/demo.ts` ga boradi, holat telefonda saqlanadi, "Demo ma'lumotlarni qayta tiklash" bilan boshidan boshlanadi.
+
+## Kirish (auth)
+
+- **Telegram Mini App:** `initData` HMAC bilan tekshiriladi (`POST /auth/telegram`).
+- **Android ilova / brauzer:** "Telegram orqali kirish" — `POST /auth/telegram-link` → ilova `t.me/<bot>?start=login_<id>` ni ochadi →
+  bot so'rovni tasdiqlaydi → ilova `POST /auth/telegram-link/poll` bilan (faqat o'zidagi secret bilan) sessiyani oladi.
+  Zaxira: SMS kod (`/auth/otp/send`, `/auth/otp/verify`; 6 xonali, 5 daqiqa, 5 urinish, daqiqada 1 / soatda 5 ta SMS).
+- **Sessiya:** access JWT (`ACCESS_TOKEN_TTL`, default 1h) + aylanadigan refresh token (`REFRESH_TTL_DAYS`, default 60, bazada faqat SHA-256).
+  Eski refresh token qayta ishlatilsa, foydalanuvchining hamma sessiyalari bekor qilinadi. `POST /auth/refresh`, `/auth/logout`, `/auth/logout-all`.
+- **Bitta odam, bitta hisob:** SMS bilan kirgan odam keyin botga raqamini yuborsa, Telegram hisobi shu hisobga birlashtiriladi.
+- **Bot webhook** `TELEGRAM_WEBHOOK_SECRET` siz ishlamaydi (production'da majburiy). O'rnatish:
+  ```bash
+  curl "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
+    -d url=https://API_DOMAIN/api/v1/telegram/webhook -d secret_token=$TELEGRAM_WEBHOOK_SECRET
+  ```
+
+## Pro obuna (jamoa)
+
+Yakka sartarosh hamma narsadan bepul foydalanadi. Jamoa funksiyalari (ustalarni taklif qilish, umumiy kunlik holat,
+statistika, ustaning kalendariga navbat qo'shish) sartaroshxonaning Pro obunasini talab qiladi, aks holda `402 PRO_REQUIRED`.
+Obuna tugasa ham ustalar o'z rejasi va mijozlari bilan ishlayveradi.
+
+- Yangi sartaroshxona `PRO_TRIAL_DAYS` (14) kunlik sinov oladi; bir egaga bitta sinov.
+- Narx: `PRO_PRICE_PER_SEAT_UZS` × max(ustalar, `PRO_MIN_SEATS`) × oy; 6 oyga −10%, 12 oyga −20%. Muddat joriy obuna yoki sinov tugagan kundan qo'shiladi.
+- **Payme:** `PAYME_MERCHANT_ID`, `PAYME_KEY`, `PAYME_RETURN_URL`. Kabinetda endpoint: `https://API_DOMAIN/api/v1/payments/payme`,
+  hisob maydoni `payment_id`. Merchant API metodlari to'liq (Check/Create/Perform/Cancel/CheckTransaction, GetStatement; 12 soat timeout;
+  bajarilgandan keyin bekor qilinsa oylar qaytarib olinadi).
+- **Naqd / o'tkazma:** ADMIN `POST /api/v1/admin/shops/:id/subscription {months, amountUzs}`.
+
+Yangi jadvallar uchun: `npx prisma migrate dev --name auth_sessions_billing`.

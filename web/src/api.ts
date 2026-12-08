@@ -15,10 +15,34 @@ export interface SessionUser {
 }
 export interface AuthResult {
   token: string;
+  /** Long-lived, rotating. Kept on the device so the app stays signed in. */
+  refreshToken?: string;
   user: SessionUser;
 }
 export interface Me extends SessionUser {
   barberId: string | null;
+  telegramLinked?: boolean;
+}
+export type ProStatus = 'TRIALING' | 'ACTIVE' | 'EXPIRED' | 'NONE';
+export interface ProQuote {
+  months: 1 | 3 | 6 | 12;
+  seats: number;
+  discountPct: number;
+  amountUzs: number;
+  monthlyUzs: number;
+}
+export interface SubscriptionView {
+  status: ProStatus;
+  activeUntil: string | null;
+  daysLeft: number;
+  trialEndsAt: string | null;
+  paidUntil: string | null;
+  isOwner: boolean;
+  barbers?: number;
+  pricePerSeatUzs?: number;
+  options: ProQuote[];
+  payments: { id: string; months: number; seats: number; amountUzs: number; paidAt: string | null; provider: 'PAYME' | 'MANUAL' }[];
+  paymentsEnabled: boolean;
 }
 export interface Shop {
   name: string;
@@ -122,6 +146,7 @@ export interface ShopView {
   name: string;
   city: string;
   address: string | null;
+  pro: { status: ProStatus; activeUntil: string | null; daysLeft: number };
   role: 'owner' | 'member';
   inviteCode: string | null;
   barbers: {
@@ -179,10 +204,67 @@ export class ApiError extends Error {
 
 export const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : "Tarmoq xatosi. Qayta urinib ko'ring.");
 
+/* ---------- session ---------- */
 let token: string | null = null;
+let refreshToken: string | null = null;
+let onSignedOut: (() => void) | null = null;
+const RT_KEY = 'navbat.rt';
+
 export const setToken = (t: string | null) => {
   token = t;
 };
+/** Stores both tokens; the refresh token survives app restarts. */
+export function setSession(r: { token: string; refreshToken?: string } | null) {
+  token = r?.token ?? null;
+  if (r?.refreshToken !== undefined || r === null) {
+    refreshToken = r?.refreshToken ?? null;
+    try {
+      if (refreshToken) localStorage.setItem(RT_KEY, refreshToken);
+      else localStorage.removeItem(RT_KEY);
+    } catch {
+      /* storage unavailable: session lasts until the app closes */
+    }
+  }
+}
+export function storedRefreshToken(): string | null {
+  if (refreshToken) return refreshToken;
+  try {
+    return localStorage.getItem(RT_KEY);
+  } catch {
+    return null;
+  }
+}
+/** Called when the session cannot be renewed (revoked, expired): the app shows the sign-in screen. */
+export const onSessionLost = (fn: (() => void) | null) => {
+  onSignedOut = fn;
+};
+
+let refreshing: Promise<boolean> | null = null;
+/** One refresh at a time; parallel 401s wait for the same result. */
+function renewSession(): Promise<boolean> {
+  const rt = storedRefreshToken();
+  if (!rt) return Promise.resolve(false);
+  refreshing ??= (async () => {
+    try {
+      const res = await fetch(BASE + '/auth/refresh', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ refreshToken: rt }),
+      });
+      if (!res.ok) {
+        if (res.status === 401) setSession(null);
+        return false;
+      }
+      setSession((await res.json()) as AuthResult);
+      return true;
+    } catch {
+      return false; // offline: keep the refresh token for next time
+    } finally {
+      refreshing = null;
+    }
+  })();
+  return refreshing;
+}
 
 function toError(status: number, json: Record<string, unknown> | null): ApiError {
   const m = json?.message;
@@ -190,7 +272,7 @@ function toError(status: number, json: Record<string, unknown> | null): ApiError
   return new ApiError(status, message, typeof json?.code === 'string' ? json.code : undefined, json ?? undefined);
 }
 
-async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function req<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
   if (DEMO) {
     const { demoRequest } = await import('./demo');
     const r = await demoRequest(method, path, body, token);
@@ -203,6 +285,10 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
     headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  if (res.status === 401 && !retried && !path.startsWith('/auth/') && storedRefreshToken()) {
+    if (await renewSession()) return req<T>(method, path, body, true);
+    if (!storedRefreshToken()) onSignedOut?.();
+  }
   if (res.status === 204) return undefined as T;
   let json: Record<string, unknown> | null = null;
   try {
@@ -225,8 +311,22 @@ export const api = {
   auth: {
     telegram: (initData: string) => req<AuthResult>('POST', '/auth/telegram', { initData }),
     dev: (b: { phone: string; name: string; role?: Role }) => req<AuthResult>('POST', '/auth/dev', b),
+    refresh: (rt: string) => req<AuthResult>('POST', '/auth/refresh', { refreshToken: rt }),
+    logout: (rt: string) => req<void>('POST', '/auth/logout', { refreshToken: rt }),
+    otpSend: (phone: string) => req<{ sent: true; retryAfterSec: number; devCode?: string }>('POST', '/auth/otp/send', { phone }),
+    otpVerify: (phone: string, code: string) => req<AuthResult>('POST', '/auth/otp/verify', { phone, code }),
+    telegramLink: () => req<{ requestId: string; secret: string; url: string; expiresAt: string }>('POST', '/auth/telegram-link'),
+    telegramLinkPoll: (requestId: string, secret: string) =>
+      req<{ status: 'pending' | 'expired' } | ({ status: 'approved' } & AuthResult)>('POST', '/auth/telegram-link/poll', { requestId, secret }),
   },
   me: () => req<Me>('GET', '/me'),
+  updateMe: (b: { name: string }) => req<Me>('PATCH', '/me', b),
+  subscription: {
+    get: () => req<SubscriptionView>('GET', '/me/shop/subscription'),
+    checkout: (months: number) =>
+      req<{ paymentId: string; amountUzs: number; months: number; seats: number; checkoutUrl: string | null; paid?: boolean }>('POST', '/me/shop/subscription/checkout', { months }),
+    payment: (id: string) => req<{ id: string; status: 'PENDING' | 'PAID' | 'CANCELLED' }>('GET', `/me/shop/subscription/payments/${id}`),
+  },
   barbers: {
     list: (q?: string) => req<BarberListItem[]>('GET', `/barbers${qs({ q })}`),
     get: (id: string) => req<BarberPublic>('GET', `/barbers/${id}`),

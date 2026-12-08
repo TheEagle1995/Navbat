@@ -43,6 +43,23 @@ enum WaitlistStatus {
   CANCELLED
 }
 
+enum LoginRequestStatus {
+  PENDING
+  APPROVED
+  CONSUMED
+}
+
+enum PaymentProvider {
+  PAYME
+  MANUAL
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  CANCELLED
+}
+
 enum NotificationChannel {
   TELEGRAM
   SMS
@@ -73,6 +90,9 @@ model User {
   createdBookings Booking[]  @relation("BookingCreator")
   reviews         Review[]
   waitlist        WaitlistEntry[]
+  sessions        Session[]
+  loginRequests   LoginRequest[]
+  payments        Payment[]
 }
 
 model Shop {
@@ -87,8 +107,10 @@ model Shop {
   inviteCode String?  @unique @db.VarChar(12)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
-  owner   User     @relation(fields: [ownerId], references: [id])
-  barbers Barber[]
+  owner        User          @relation(fields: [ownerId], references: [id])
+  barbers      Barber[]
+  subscription Subscription?
+  payments     Payment[]
 
   @@index([city])
 }
@@ -282,4 +304,90 @@ model WaitlistEntry {
 
   @@index([barberId, dateKey, status])
   @@index([userId, status])
+}
+
+/// One signed-in device. The refresh token itself is never stored, only its SHA-256.
+/// Rotated on every refresh; presenting an already-rotated token revokes all of the user's sessions.
+model Session {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  tokenHash    String    @unique @db.VarChar(64)
+  expiresAt    DateTime  @db.Timestamptz(3)
+  revokedAt    DateTime? @db.Timestamptz(3)
+  replacedById String?   @db.Uuid
+  userAgent    String?   @db.VarChar(200)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  lastUsedAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// "Sign in with Telegram" from outside Telegram (the Android app): the app opens
+/// t.me/<bot>?start=login_<id>, the bot approves it, the app collects a session with its secret.
+model LoginRequest {
+  id         String             @id @default(uuid()) @db.Uuid
+  secretHash String             @db.VarChar(64)
+  status     LoginRequestStatus @default(PENDING)
+  userId     String?            @db.Uuid
+  expiresAt  DateTime           @db.Timestamptz(3)
+  approvedAt DateTime?          @db.Timestamptz(3)
+  createdAt  DateTime           @default(now()) @db.Timestamptz(3)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// SMS sign-in code. Stored as an HMAC, limited attempts, short life.
+model OtpCode {
+  id         String    @id @default(uuid()) @db.Uuid
+  phone      String    @db.VarChar(20)
+  codeHash   String    @db.VarChar(64)
+  attempts   Int       @default(0)
+  expiresAt  DateTime  @db.Timestamptz(3)
+  consumedAt DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([phone, createdAt])
+}
+
+/// Team (shop) plan. Pro is on while trialEndsAt or paidUntil is in the future.
+/// Solo barbers never need it: only team features check it.
+model Subscription {
+  id          String    @id @default(uuid()) @db.Uuid
+  shopId      String    @unique @db.Uuid
+  trialEndsAt DateTime? @db.Timestamptz(3)
+  paidUntil   DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+}
+
+/// A Pro purchase. For Payme the provider transaction is tracked on the same row
+/// (one order, at most one live transaction), following the Payme Merchant API states.
+model Payment {
+  id          String          @id @default(uuid()) @db.Uuid
+  shopId      String          @db.Uuid
+  createdById String          @db.Uuid
+  provider    PaymentProvider
+  months      Int
+  seats       Int
+  amountUzs   Int
+  status      PaymentStatus   @default(PENDING)
+  paidAt      DateTime?       @db.Timestamptz(3)
+  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
+
+  /// Payme transaction id and timestamps (milliseconds, as Payme sends them).
+  providerTxnId String? @unique @db.VarChar(64)
+  txnState      Int?
+  txnCreateTime BigInt?
+  txnPerformTime BigInt?
+  txnCancelTime BigInt?
+  txnCancelReason Int?
+
+  shop      Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  createdBy User @relation(fields: [createdById], references: [id])
+
+  @@index([shopId, createdAt])
 }

@@ -59,7 +59,8 @@ Modullar: `auth`, `users`, `shops`, `barbers`, `services`, `availability`, `book
 - **v0.1 (2-3 hafta):** auth (Telegram), sartarosh profili, xizmatlar, ish vaqti, slotlar, navbat olish, qo'lda qo'shish, kunlik reja
 - **v0.2:** eslatmalar, mijoz kartasi, "avvalgidek", reyting, kutish ro'yxati, kelmaganlar hisobi
 - **v0.3:** sartaroshxona rejimi (taklif kodi, umumiy kunlik holat, ustalar statistikasi) ✔, portfolio (oldin/keyin)
-- **v1:** to'lov (Click/Payme), loyalty (pechat karta g'oyasi bilan birlashtirish mumkin), mobil ilova
+- **v0.4:** Android ilova uchun kirish (Telegram havola + SMS kod), aylanadigan sessiyalar, Pro obuna (14 kun sinov, Payme) ✔
+- **v1:** Click, mijoz oldindan to'lovi, loyalty (pechat karta g'oyasi bilan birlashtirish mumkin), mobil ilova
 
 ## 9. Ochiq savollar
 1. Telegram Mini App yoki alohida mobil ilova bilan boshlaymizmi? (hozir: Telegram)
