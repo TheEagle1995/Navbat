@@ -18,6 +18,8 @@ on:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # publishes the APK to the apk-builds branch
     timeout-minutes: 30
     env:
       MODE: ${{ inputs.mode || 'demo' }}
@@ -62,3 +64,22 @@ jobs:
           name: navbat-${{ env.MODE }}-apk
           path: web/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      # Also keep the latest APK on its own branch, so it can be fetched with plain git
+      # (artifacts need a signed-in browser). The branch is force-pushed: one file per mode.
+      - name: Publish APK to apk-builds branch
+        if: github.ref == 'refs/heads/main'
+        working-directory: .
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          out="$RUNNER_TEMP/apk-builds"
+          git clone -q --depth 1 --branch apk-builds "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$out" 2>/dev/null \
+            || { mkdir -p "$out" && git -C "$out" init -q -b apk-builds; }
+          cp web/android/app/build/outputs/apk/debug/app-debug.apk "$out/navbat-${MODE}.apk"
+          cd "$out"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "navbat-${MODE}.apk from ${GITHUB_SHA::7}" || exit 0
+          git push -q "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:apk-builds
