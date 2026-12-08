@@ -1,4 +1,5 @@
 import { useDeferredValue, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, BarberSelf, BookingStatus, BookingView, CustomerRow, errMsg } from './api';
 import {
@@ -15,6 +16,8 @@ import {
   localToIso,
   minutesOf,
   money,
+  moneyShort,
+  formatPhone,
   parseHM,
   Range,
   subtract,
@@ -84,6 +87,9 @@ export function Plan({ me, asBarberId }: { me: BarberSelf; asBarberId?: string }
   const now = useNowMin();
   const day = useQuery({ queryKey: ['plan', asBarberId ?? 'me', date], queryFn: () => api.barber.day(date, asBarberId), refetchInterval: 30_000 });
   const tlRef = useRef<HTMLDivElement>(null);
+  // The action dock floats in the app shell above the tab bar, outside the scrolling view.
+  const [dockHost, setDockHost] = useState<Element | null>(null);
+  useEffect(() => setDockHost(document.querySelector('.phone')), []);
   const scrolled = useRef<string | null>(null);
 
   const isToday = date === today;
@@ -147,7 +153,7 @@ export function Plan({ me, asBarberId }: { me: BarberSelf; asBarberId?: string }
         <div className="stats">
           <div><b className="num">{day.data?.summary.count ?? '-'}</b><span>navbat</span></div>
           <div><b className="num">{hasHoursToday ? clock(freeMin) : '-'}</b><span>{freeMin >= 60 ? "soat bo'sh" : "daq bo'sh"}</span></div>
-          <div><b className="num">{String(day.data?.summary.incomeUzs ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}</b><span>so'm tushum</span></div>
+          <div><b className="num">{moneyShort(day.data?.summary.incomeUzs ?? 0)}</b><span>so'm tushum</span></div>
         </div>
 
         {(day.data?.summary.waiting ?? 0) > 0 && (
@@ -235,14 +241,20 @@ export function Plan({ me, asBarberId }: { me: BarberSelf; asBarberId?: string }
         </div>
       )}
 
-      <div className="fabs">
-        <button type="button" className="fab alt" onClick={() => openSheet((close) => <WalkInSheet me={me} asBarberId={asBarberId} close={close} />)}>
-          <Icon name="walk" />Hozir keldi
-        </button>
-        <button type="button" className="fab main" onClick={() => openAdd()}>
-          <Icon name="plus" />Navbat
-        </button>
-      </div>
+      {dockHost &&
+        createPortal(
+          <div className="fabs">
+            <div className="dock" role="group" aria-label="Navbat qo'shish">
+              <button type="button" className="fab alt" onClick={() => openSheet((close) => <WalkInSheet me={me} asBarberId={asBarberId} close={close} />)}>
+                <Icon name="walk" />Hozir keldi
+              </button>
+              <button type="button" className="fab main" onClick={() => openAdd()}>
+                <Icon name="plus" />Navbat
+              </button>
+            </div>
+          </div>,
+          dockHost,
+        )}
     </>
   );
 }
@@ -497,7 +509,7 @@ export function Customers({ me }: { me: BarberSelf }) {
           <span className="av">{c.name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span>
           <span className="grow">
             <strong>{c.name}</strong>
-            <small className="num">{c.phone ?? 'telefonsiz'}</small>
+            <small className="num">{c.phone ? formatPhone(c.phone) : 'telefonsiz'}</small>
             <small>{c.visitsCount} tashrif, oxirgisi {ago(c.lastVisitAt)}{c.noShowCount > 0 ? `, ${c.noShowCount} marta kelmagan` : ''}</small>
           </span>
           {c.reminderChannel && <span className={`tag ${c.reminderChannel === 'SMS' ? 'sms' : ''}`}>{c.reminderChannel === 'SMS' ? 'SMS' : 'Telegram'}</span>}
@@ -530,7 +542,7 @@ function CustomerSheet({ me, id, close }: { me: BarberSelf; id: string; close: (
     <>
       <h2>{c.name}</h2>
       <div className="sum">
-        <div className="r"><span>Telefon</span><b className="num">{c.phone ?? "yo'q"}</b></div>
+        <div className="r"><span>Telefon</span><b className="num">{c.phone ? formatPhone(c.phone) : "yo'q"}</b></div>
         <div className="r"><span>Tashriflar</span><b>{c.visitsCount} ta</b></div>
         {c.noShowCount > 0 && <div className="r"><span>Kelmagan</span><b style={{ color: 'var(--red)' }}>{c.noShowCount} marta</b></div>}
         <div className="r"><span>Eslatma kanali</span><b>{c.reminderChannel === 'TELEGRAM' ? 'Telegram' : c.reminderChannel === 'SMS' ? 'SMS' : "Yo'q"}</b></div>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, DEMO, errMsg, PayProvider, ProQuote, ShopDay, ShopView, SubscriptionView } from './api';
-import { addDays, dateKeyOf, dayShort, durLabel, hm, minutesOf, money } from './lib';
+import { addDays, dateKeyOf, dayShort, durLabel, hm, minutesOf, money, moneyShort } from './lib';
 import { haptic, tg } from './telegram';
 import { Avatar, DayStrip, Empty, Icon, QueryError, Skeletons, useUi } from './ui';
 import { Plan } from './barber';
@@ -398,7 +398,7 @@ function OwnerView({ shop }: { shop: ShopView }) {
       <p className="sub">{shop.barbers.length} usta{shop.address ? `, ${shop.address}` : ''}</p>
       <ProBanner shop={shop} />
       <div className="seg wide" role="group" aria-label="Bo'lim">
-        {([['day', 'Bugungi kun'], ['stats', 'Statistika'], ['team', 'Jamoa']] as [OwnerPane, string][]).map(([k, l]) => (
+        {([['day', 'Bugun'], ['stats', 'Statistika'], ['team', 'Jamoa']] as [OwnerPane, string][]).map(([k, l]) => (
           <button key={k} type="button" aria-pressed={pane === k} onClick={() => setPane(k)}>{l}</button>
         ))}
       </div>
@@ -442,7 +442,7 @@ function ShopDayPane({ onOpen }: { onOpen: (id: string, name: string) => void })
         <>
           <div className="stats">
             <div><b className="num">{day.data.totals.count}</b><span>navbat</span></div>
-            <div><b className="num">{num(day.data.totals.incomeUzs)}</b><span>so'm</span></div>
+            <div><b className="num">{moneyShort(day.data.totals.incomeUzs)}</b><span>so'm tushum</span></div>
             <div><b className="num">{day.data.totals.freeMin >= 60 ? `${Math.floor(day.data.totals.freeMin / 60)}:${String(day.data.totals.freeMin % 60).padStart(2, '0')}` : day.data.totals.freeMin}</b><span>{day.data.totals.freeMin >= 60 ? "soat bo'sh" : "daq bo'sh"}</span></div>
           </div>
           {day.data.barbers.length === 0 && <Empty title="Faol usta yo'q">Jamoa bo'limidan ustalarni taklif qiling.</Empty>}

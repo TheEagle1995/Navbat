@@ -94,3 +94,11 @@ export const formatPhone = (p: string | null | undefined) => {
   const m = (p ?? '').match(/^\+998(\d{2})(\d{3})(\d{2})(\d{2})$/);
   return m ? `+998 ${m[1]} ${m[2]} ${m[3]} ${m[4]}` : (p ?? '');
 };
+
+/** For tight number cells (so'm): 85 000 → "85 000", 550 000 → "550 ming", 1 315 000 → "1,3 mln". */
+export const moneyShort = (n: number) =>
+  n >= 1_000_000
+    ? `${(Math.round(n / 100_000) / 10).toString().replace('.', ',')} mln`
+    : n >= 100_000
+      ? `${Math.round(n / 1000)} ming`
+      : String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
