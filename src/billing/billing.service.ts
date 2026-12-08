@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { DAY_MS, extendPaidUntil, isPeriod, PERIOD_OPTIONS, PricingConfig, proState, quote, shrinkPaidUntil } from './plans';
 
 type Tx = Prisma.TransactionClient;
+export type OnlineProvider = 'PAYME' | 'CLICK';
 
 @Injectable()
 export class BillingService {
@@ -19,6 +20,18 @@ export class BillingService {
       return Number.isFinite(v) && v > 0 ? v : d;
     };
     return { pricePerSeatUzs: n('PRO_PRICE_PER_SEAT_UZS', 59000), minSeats: n('PRO_MIN_SEATS', 2) };
+  }
+
+  /** Online providers with credentials configured, in the order the app shows them. */
+  providers(): OnlineProvider[] {
+    const out: OnlineProvider[] = [];
+    if (this.config.get('PAYME_MERCHANT_ID') && this.config.get('PAYME_KEY')) out.push('PAYME');
+    if (this.config.get('CLICK_SERVICE_ID') && this.config.get('CLICK_MERCHANT_ID') && this.config.get('CLICK_SECRET_KEY')) out.push('CLICK');
+    return out;
+  }
+
+  private returnUrl() {
+    return this.config.get<string>('PAYMENT_RETURN_URL') || this.config.get<string>('PAYME_RETURN_URL') || '';
   }
 
   private trialDays() {
@@ -60,7 +73,7 @@ export class BillingService {
       paidUntil: shop.subscription?.paidUntil ?? null,
       isOwner: shop.ownerId === userId,
     };
-    if (shop.ownerId !== userId) return { ...base, options: [], payments: [], paymentsEnabled: false };
+    if (shop.ownerId !== userId) return { ...base, options: [], payments: [], paymentsEnabled: false, providers: [] };
     const barbers = await this.prisma.barber.count({ where: { shopId: shop.id } });
     const payments = await this.prisma.payment.findMany({
       where: { shopId: shop.id, status: 'PAID' },
@@ -74,28 +87,48 @@ export class BillingService {
       pricePerSeatUzs: this.pricing().pricePerSeatUzs,
       options: PERIOD_OPTIONS.map((m) => quote(barbers, m, this.pricing())),
       payments,
-      paymentsEnabled: !!this.config.get('PAYME_MERCHANT_ID'),
+      providers: this.providers(),
+      paymentsEnabled: this.providers().length > 0,
     };
   }
 
-  /** Creates a pending order and the Payme checkout link for it. */
-  async checkout(userId: string, months: number) {
+  /** Creates a pending order and the provider's checkout link for it. */
+  async checkout(userId: string, months: number, provider: OnlineProvider = 'PAYME') {
     if (!isPeriod(months)) throw new BadRequestException("Muddat noto'g'ri");
-    const merchant = this.config.get<string>('PAYME_MERCHANT_ID');
-    if (!merchant) throw new ServiceUnavailableException("Onlayn to'lov hali ulanmagan. Administrator bilan bog'laning.");
+    if (!this.providers().includes(provider)) {
+      throw new ServiceUnavailableException(
+        this.providers().length ? "Bu to'lov usuli hozir ulanmagan. Boshqasini tanlang." : "Onlayn to'lov hali ulanmagan. Administrator bilan bog'laning.",
+      );
+    }
     const shop = await this.ownedShop(userId);
     const barbers = await this.prisma.barber.count({ where: { shopId: shop.id } });
     const q = quote(barbers, months, this.pricing());
     const payment = await this.prisma.payment.create({
-      data: { shopId: shop.id, createdById: userId, provider: 'PAYME', months, seats: q.seats, amountUzs: q.amountUzs },
+      data: { shopId: shop.id, createdById: userId, provider, months, seats: q.seats, amountUzs: q.amountUzs },
     });
-    return { paymentId: payment.id, amountUzs: q.amountUzs, months, seats: q.seats, checkoutUrl: this.paymeCheckoutUrl(merchant, payment.id, q.amountUzs) };
+    const checkoutUrl =
+      provider === 'PAYME'
+        ? this.paymeCheckoutUrl(this.config.getOrThrow<string>('PAYME_MERCHANT_ID'), payment.id, q.amountUzs)
+        : this.clickCheckoutUrl(payment.id, q.amountUzs);
+    return { paymentId: payment.id, provider, amountUzs: q.amountUzs, months, seats: q.seats, checkoutUrl };
+  }
+
+  clickCheckoutUrl(paymentId: string, amountUzs: number): string {
+    const base = this.config.get<string>('CLICK_CHECKOUT_URL') ?? 'https://my.click.uz/services/pay';
+    const u = new URL(base);
+    u.searchParams.set('service_id', this.config.getOrThrow<string>('CLICK_SERVICE_ID'));
+    u.searchParams.set('merchant_id', this.config.getOrThrow<string>('CLICK_MERCHANT_ID'));
+    u.searchParams.set('amount', amountUzs.toFixed(2));
+    u.searchParams.set('transaction_param', paymentId);
+    const back = this.returnUrl();
+    if (back) u.searchParams.set('return_url', back);
+    return u.toString();
   }
 
   paymeCheckoutUrl(merchant: string, paymentId: string, amountUzs: number): string {
     const base = (this.config.get<string>('PAYME_CHECKOUT_URL') ?? 'https://checkout.paycom.uz').replace(/\/$/, '');
     const parts = [`m=${merchant}`, `ac.payment_id=${paymentId}`, `a=${amountUzs * 100}`];
-    const back = this.config.get<string>('PAYME_RETURN_URL');
+    const back = this.returnUrl();
     if (back) parts.push(`c=${back}`);
     return `${base}/${Buffer.from(parts.join(';')).toString('base64')}`;
   }

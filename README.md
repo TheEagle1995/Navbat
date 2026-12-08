@@ -154,4 +154,16 @@ Obuna tugasa ham ustalar o'z rejasi va mijozlari bilan ishlayveradi.
   bajarilgandan keyin bekor qilinsa oylar qaytarib olinadi).
 - **Naqd / o'tkazma:** ADMIN `POST /api/v1/admin/shops/:id/subscription {months, amountUzs}`.
 
-Yangi jadvallar uchun: `npx prisma migrate dev --name auth_sessions_billing`.
+Yangi jadvallar uchun: `npx prisma migrate dev --name auth_sessions_billing` (Click uchun `Payment.seq` ham shu migratsiyaga kiradi).
+
+### Click
+
+`CLICK_SERVICE_ID`, `CLICK_MERCHANT_ID`, `CLICK_SECRET_KEY`. Click kabinetida (merchant.click.uz) servis manzillari:
+Prepare `https://API_DOMAIN/api/v1/payments/click/prepare`, Complete `https://API_DOMAIN/api/v1/payments/click/complete`.
+Buyurtma `merchant_trans_id` (= `transaction_param`) sifatida yuboriladi, so'rovlar `sign_string` (MD5) bilan tekshiriladi.
+Ikkala provayder ulangan bo'lsa, ilova to'lov usulini tanlatadi. Qaytish manzili: `PAYMENT_RETURN_URL`.
+
+### Android ilova va CORS
+
+APK API'ga `https://localhost` manbasidan murojaat qiladi: `CORS_ORIGINS` ga uni va Mini App domenini qo'shing
+(masalan `CORS_ORIGINS=https://localhost,https://app.navbat.uz`). Haqiqiy server bilan APK: repo Variables'da `API_URL`, keyin Actions → `api` rejim.

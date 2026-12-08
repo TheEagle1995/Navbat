@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, ApiError, DEMO, errMsg, ProQuote, ShopDay, ShopView, SubscriptionView } from './api';
+import { api, ApiError, DEMO, errMsg, PayProvider, ProQuote, ShopDay, ShopView, SubscriptionView } from './api';
 import { addDays, dateKeyOf, dayShort, durLabel, hm, minutesOf, money } from './lib';
 import { haptic, tg } from './telegram';
 import { Avatar, DayStrip, Empty, Icon, QueryError, Skeletons, useUi } from './ui';
@@ -79,6 +79,7 @@ function SubscriptionSheet({ close }: { close: () => void }) {
   const qc = useQueryClient();
   const sub = useQuery({ queryKey: ['subscription'], queryFn: api.subscription.get });
   const [pick, setPick] = useState<ProQuote['months']>(3);
+  const [provider, setProvider] = useState<PayProvider | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [err, setErr] = useState('');
 
@@ -122,7 +123,7 @@ function SubscriptionSheet({ close }: { close: () => void }) {
   }, [pending]);
 
   const pay = useMutation({
-    mutationFn: () => api.subscription.checkout(pick),
+    mutationFn: (via: PayProvider) => api.subscription.checkout(pick, via),
     onSuccess: (r) => {
       setErr('');
       if (r.paid) return done(); // demo build
@@ -136,6 +137,8 @@ function SubscriptionSheet({ close }: { close: () => void }) {
   if (sub.error || !sub.data) return <QueryError error={sub.error} retry={() => sub.refetch()} />;
   const s: SubscriptionView = sub.data;
   const chosen = s.options.find((o) => o.months === pick);
+  const via: PayProvider | undefined = provider ?? s.providers[0];
+  const NAMES: Record<PayProvider, string> = { PAYME: 'Payme', CLICK: 'Click' };
   const statusLine =
     s.status === 'ACTIVE' ? `Faol, ${fmtDate(s.activeUntil)} gacha` : s.status === 'TRIALING' ? `Bepul sinov, ${s.daysLeft} kun qoldi` : 'Tugagan';
 
@@ -166,15 +169,28 @@ function SubscriptionSheet({ close }: { close: () => void }) {
           </fieldset>
           {chosen && <p className="muted small">{chosen.seats} usta hisobidan. Muddat hozirgi obuna yoki sinov tugagan kundan boshlab qo'shiladi.</p>}
           {pending ? (
-            <div className="waiting" role="status"><i aria-hidden="true" />To'lov kutilmoqda. Payme'da to'lab, ilovaga qayting.</div>
+            <div className="waiting" role="status"><i aria-hidden="true" />To'lov kutilmoqda. To'lovni yakunlab, ilovaga qayting.</div>
           ) : null}
           {err && <p className="err" role="alert">{err}</p>}
-          {!s.paymentsEnabled && !DEMO ? (
+          {!via ? (
             <p className="note-box">Onlayn to'lov hali ulanmagan. Naqd yoki o'tkazma orqali to'lash uchun administrator bilan bog'laning.</p>
           ) : (
-            <button type="button" className="cta center" disabled={pay.isPending || !chosen} onClick={() => pay.mutate()}>
-              {DEMO ? "Demo: to'lovni tasdiqlash" : `Payme orqali to'lash${chosen ? `, ${money(chosen.amountUzs)}` : ''}`}
-            </button>
+            <>
+              {s.providers.length > 1 && (
+                <fieldset>
+                  <legend>To'lov usuli</legend>
+                  <div className="seg3" style={{ gridTemplateColumns: `repeat(${s.providers.length},1fr)` }}>
+                    {s.providers.map((p) => (
+                      <button key={p} type="button" className="chip" aria-pressed={via === p} onClick={() => setProvider(p)}>{NAMES[p]}</button>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+              <button type="button" className="cta center" disabled={pay.isPending || !chosen} onClick={() => pay.mutate(via)}>
+                {`${NAMES[via]} orqali to'lash${chosen ? `, ${money(chosen.amountUzs)}` : ''}`}
+              </button>
+              {DEMO && <p className="muted small" style={{ marginTop: 8 }}>Demo: to'lov darhol muvaffaqiyatli bo'ladi, pul yechilmaydi.</p>}
+            </>
           )}
           {s.payments.length > 0 && (
             <>
@@ -468,6 +484,7 @@ function BarberDayCard({
   else if (inChair) status = { text: `Stulda, ${hm(inChair.endMin)} gacha`, tone: 'busy' };
   else if (next && next.startMin - now <= 10) status = { text: `${hm(next.startMin)} da mijoz`, tone: 'busy' };
   else if (row.working.some((r) => r.start <= now && now < r.end)) status = { text: next ? `Bo'sh, keyingisi ${hm(next.startMin)}` : "Bo'sh", tone: 'free' };
+  else if (row.working.some((r) => r.start > now) && row.working.some((r) => r.end <= now)) status = { text: 'Tanaffus', tone: 'off' };
   else status = { text: 'Ish vaqtidan tashqari', tone: 'off' };
 
   return (

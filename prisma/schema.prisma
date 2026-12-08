@@ -51,6 +51,7 @@ enum LoginRequestStatus {
 
 enum PaymentProvider {
   PAYME
+  CLICK
   MANUAL
 }
 
@@ -368,6 +369,8 @@ model Subscription {
 /// (one order, at most one live transaction), following the Payme Merchant API states.
 model Payment {
   id          String          @id @default(uuid()) @db.Uuid
+  /// Short numeric id: Click's merchant_prepare_id / merchant_confirm_id must be integers.
+  seq         Int             @unique @default(autoincrement())
   shopId      String          @db.Uuid
   createdById String          @db.Uuid
   provider    PaymentProvider
@@ -378,7 +381,7 @@ model Payment {
   paidAt      DateTime?       @db.Timestamptz(3)
   createdAt   DateTime        @default(now()) @db.Timestamptz(3)
 
-  /// Payme transaction id and timestamps (milliseconds, as Payme sends them).
+  /// Provider transaction: Payme transaction id, or Click click_trans_id. Payme timestamps are milliseconds.
   providerTxnId String? @unique @db.VarChar(64)
   txnState      Int?
   txnCreateTime BigInt?

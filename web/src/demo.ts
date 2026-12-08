@@ -28,7 +28,7 @@ interface Booking {
 }
 interface Wait { id: string; barberId: string; userId: string; serviceId: string; dateKey: string; fromMin: number; toMin: number; status: 'ACTIVE' | 'BOOKED' | 'CANCELLED'; createdAt: string }
 interface Sub { shopId: string; trialEndsAt: string | null; paidUntil: string | null }
-interface Pay { id: string; shopId: string; months: number; seats: number; amountUzs: number; paidAt: string }
+interface Pay { id: string; shopId: string; months: number; seats: number; amountUzs: number; paidAt: string; provider?: string }
 interface Db {
   v: 2; subs: Sub[]; payments: Pay[]; users: User[]; shops: Shop[]; barbers: Barber[]; services: Service[]; hours: Hours[]; timeOff: TimeOff[];
   customers: Customer[]; bookings: Booking[]; waitlist: Wait[];
@@ -645,8 +645,9 @@ function shopRoute(d: Db, u: User, method: string, path: string, q: URLSearchPar
       status: p.status, activeUntil: p.activeUntil, daysLeft: p.daysLeft, trialEndsAt: p.sub?.trialEndsAt ?? null, paidUntil: p.sub?.paidUntil ?? null, isOwner: owner,
       ...(owner ? { barbers, pricePerSeatUzs: PRICE } : {}),
       options: owner ? [1, 3, 6, 12].map((m) => quoteOf(barbers, m)) : [],
-      payments: owner ? d.payments.filter((x) => x.shopId === mine.id).slice().reverse().map((x) => ({ ...x, provider: 'PAYME' })) : [],
+      payments: owner ? d.payments.filter((x) => x.shopId === mine.id).slice().reverse().map((x) => ({ ...x, provider: (x as { provider?: string }).provider ?? 'PAYME' })) : [],
       paymentsEnabled: owner,
+      providers: owner ? ['PAYME', 'CLICK'] : [],
     };
   }
   const shop = ownedShop(d, u);
@@ -657,7 +658,7 @@ function shopRoute(d: Db, u: User, method: string, path: string, q: URLSearchPar
     if (!sub) d.subs.push((sub = { shopId: shop.id, trialEndsAt: null, paidUntil: null }));
     const start = Math.max(Date.now(), sub.paidUntil ? Date.parse(sub.paidUntil) : 0, sub.trialEndsAt ? Date.parse(sub.trialEndsAt) : 0);
     sub.paidUntil = new Date(start + q.months * 30 * 864e5).toISOString();
-    const pay = { id: uid('pay'), shopId: shop.id, months: q.months, seats: q.seats, amountUzs: q.amountUzs, paidAt: new Date().toISOString() };
+    const pay = { id: uid('pay'), shopId: shop.id, months: q.months, seats: q.seats, amountUzs: q.amountUzs, paidAt: new Date().toISOString(), provider: body.provider === 'CLICK' ? 'CLICK' : 'PAYME' };
     d.payments.push(pay);
     return { paymentId: pay.id, amountUzs: q.amountUzs, months: q.months, seats: q.seats, checkoutUrl: null, paid: true };
   }

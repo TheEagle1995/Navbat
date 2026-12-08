@@ -23,6 +23,7 @@ export interface Me extends SessionUser {
   barberId: string | null;
   telegramLinked?: boolean;
 }
+export type PayProvider = 'PAYME' | 'CLICK';
 export type ProStatus = 'TRIALING' | 'ACTIVE' | 'EXPIRED' | 'NONE';
 export interface ProQuote {
   months: 1 | 3 | 6 | 12;
@@ -41,8 +42,9 @@ export interface SubscriptionView {
   barbers?: number;
   pricePerSeatUzs?: number;
   options: ProQuote[];
-  payments: { id: string; months: number; seats: number; amountUzs: number; paidAt: string | null; provider: 'PAYME' | 'MANUAL' }[];
+  payments: { id: string; months: number; seats: number; amountUzs: number; paidAt: string | null; provider: 'PAYME' | 'CLICK' | 'MANUAL' }[];
   paymentsEnabled: boolean;
+  providers: PayProvider[];
 }
 export interface Shop {
   name: string;
@@ -323,8 +325,8 @@ export const api = {
   updateMe: (b: { name: string }) => req<Me>('PATCH', '/me', b),
   subscription: {
     get: () => req<SubscriptionView>('GET', '/me/shop/subscription'),
-    checkout: (months: number) =>
-      req<{ paymentId: string; amountUzs: number; months: number; seats: number; checkoutUrl: string | null; paid?: boolean }>('POST', '/me/shop/subscription/checkout', { months }),
+    checkout: (months: number, provider: PayProvider) =>
+      req<{ paymentId: string; amountUzs: number; months: number; seats: number; checkoutUrl: string | null; paid?: boolean }>('POST', '/me/shop/subscription/checkout', { months, provider }),
     payment: (id: string) => req<{ id: string; status: 'PENDING' | 'PAID' | 'CANCELLED' }>('GET', `/me/shop/subscription/payments/${id}`),
   },
   barbers: {
