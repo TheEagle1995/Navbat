@@ -1,0 +1,90 @@
+/** Barbers work in Asia/Tashkent (UTC+5, no DST), the same fixed offset the API uses. */
+export const TZ_OFFSET_MIN = 300;
+const MS = 60_000;
+
+export const pad = (n: number) => String(n).padStart(2, '0');
+export const hm = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+export const parseHM = (s: string) => {
+  const [h, m] = s.split(':').map(Number);
+  return h * 60 + (m || 0);
+};
+
+export const dateKeyOf = (d: Date | string) => new Date(new Date(d).getTime() + TZ_OFFSET_MIN * MS).toISOString().slice(0, 10);
+export const minutesOf = (d: Date | string) => {
+  const l = new Date(new Date(d).getTime() + TZ_OFFSET_MIN * MS);
+  return l.getUTCHours() * 60 + l.getUTCMinutes();
+};
+export const localToIso = (dateKey: string, min: number) => {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d) - TZ_OFFSET_MIN * MS + min * MS).toISOString();
+};
+export const addDays = (k: string, n: number) => {
+  const [y, m, d] = k.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+};
+const utcDay = (k: string) => {
+  const [y, m, d] = k.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+};
+/** ISO weekday, 1 = Monday ... 7 = Sunday (matches the API). */
+export const isoWeekday = (k: string) => utcDay(k) || 7;
+
+export const DOW = ['Yak', 'Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha'];
+export const DOWF = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
+export const MON = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+export const dowShort = (k: string) => DOW[utcDay(k)];
+export const dowFull = (k: string) => DOWF[utcDay(k)];
+export const dayNum = (k: string) => Number(k.slice(8, 10));
+export const dayShort = (k: string) => `${dayNum(k)}-${MON[Number(k.slice(5, 7)) - 1]}`;
+export const dayName = (k: string, today: string) =>
+  k === today ? 'Bugun' : k === addDays(today, 1) ? 'Ertaga' : dowFull(k);
+
+export const money = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + " so'm";
+export const durLabel = (m: number) => (m < 60 ? `${m} daq` : `${Math.floor(m / 60)} s${m % 60 ? ` ${m % 60} daq` : ''}`);
+export const initials = (n: string) =>
+  n
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0] ?? '')
+    .join('')
+    .toUpperCase();
+export const digits = (s: string) => s.replace(/\D/g, '');
+export const validPhone = (s: string) => {
+  let d = digits(s);
+  if (d.startsWith('998')) d = d.slice(3);
+  return d.length === 9;
+};
+
+/* Range arithmetic for the daily plan (mirrors the API's slot module). */
+export interface Range {
+  start: number;
+  end: number;
+}
+export function normalize(rs: Range[]): Range[] {
+  const sorted = rs.filter((r) => r.end > r.start).map((r) => ({ ...r })).sort((a, b) => a.start - b.start);
+  const out: Range[] = [];
+  for (const r of sorted) {
+    const last = out[out.length - 1];
+    if (last && r.start <= last.end) last.end = Math.max(last.end, r.end);
+    else out.push(r);
+  }
+  return out;
+}
+export function subtract(base: Range[], cut: Range): Range[] {
+  const out: Range[] = [];
+  for (const r of base) {
+    if (cut.end <= r.start || cut.start >= r.end) {
+      out.push(r);
+      continue;
+    }
+    if (cut.start > r.start) out.push({ start: r.start, end: cut.start });
+    if (cut.end < r.end) out.push({ start: cut.end, end: r.end });
+  }
+  return out;
+}
+export function freeRanges(working: Range[], busy: Range[]): Range[] {
+  let free = normalize(working);
+  for (const b of normalize(busy)) free = subtract(free, b);
+  return free;
+}

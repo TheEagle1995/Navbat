@@ -1,0 +1,54 @@
+x-app: &app
+  build: .
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql://navbat:navbat@postgres:5432/navbat?schema=public
+    REDIS_URL: redis://redis:6379
+  depends_on:
+    redis:
+      condition: service_started
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: navbat
+      POSTGRES_PASSWORD: navbat
+      POSTGRES_DB: navbat
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U navbat"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    ports: ["5432:5432"]
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+
+  migrate:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://navbat:navbat@postgres:5432/navbat?schema=public
+    command: sh -c "npx prisma migrate deploy && npm run db:overlap"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    command: ["node", "dist/main.js"]
+    ports: ["3000:3000"]
+
+  worker:
+    <<: *app
+    command: ["node", "dist/worker.js"]
+
+volumes:
+  pgdata:
+  redisdata:

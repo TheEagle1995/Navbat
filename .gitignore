@@ -1,0 +1,9 @@
+node_modules
+dist
+.env
+*.tsbuildinfo
+web/android/app/src/main/assets/public
+web/android/app/src/main/assets/capacitor.config.json
+web/android/app/build
+web/android/.gradle
+web/android/local.properties

@@ -1,0 +1,749 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0E1A38">
+<title>Navbat, prototip</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@100..150,100..900&family=Schibsted+Grotesk:wght@400..800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --chalk:#EDF0F6; --paper:#FFFFFF; --ink:#0E1A38; --mute:#53607F; --line:#D8DDEA;
+  --red:#D63A3F; --red-tint:#FBE7E7; --blue:#2646C8; --blue-tint:#E3E9FB;
+  --green:#17754A; --green-tint:#E1F1E8;
+  --pole-g:linear-gradient(-45deg,#D63A3F 12.5%,#fff 12.5% 25%,#2646C8 25% 37.5%,#fff 37.5% 50%,#D63A3F 50% 62.5%,#fff 62.5% 75%,#2646C8 75% 87.5%,#fff 87.5%);
+  --display:'Anybody','Arial Narrow',system-ui,sans-serif;
+  --body:'Schibsted Grotesk',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --tabh:calc(64px + env(safe-area-inset-bottom,0px));
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{font:15px/1.45 var(--body);color:var(--ink);background:var(--chalk);-webkit-font-smoothing:antialiased}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0;text-align:left}
+h1,h2,h3,p{margin:0}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px;border-radius:8px}
+.num{font-variant-numeric:tabular-nums}
+.display{font-family:var(--display);font-weight:800;font-stretch:125%;letter-spacing:-.01em;line-height:1.05}
+.muted{color:var(--mute)}
+.pole{background:var(--pole-g);background-size:32px 32px}
+
+/* shell */
+.stage{height:100%}
+.phone{position:relative;display:flex;flex-direction:column;width:100%;max-width:440px;height:100dvh;margin:0 auto;background:var(--chalk);overflow:hidden}
+@media(min-width:520px){
+  body{background:#CFD6E6}
+  .stage{display:grid;place-items:center;padding:24px}
+  .phone{height:min(860px,calc(100dvh - 48px));border-radius:40px;box-shadow:0 0 0 10px var(--ink),0 40px 90px rgba(14,26,56,.35)}
+}
+.top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px 10px}
+.logo{display:flex;align-items:center;gap:9px;font-family:var(--display);font-weight:800;font-stretch:135%;font-size:21px;letter-spacing:-.01em}
+.logo i{display:block;width:13px;height:28px;border-radius:7px;border:2px solid var(--ink);background:var(--pole-g);background-size:32px 32px;animation:spin 3s linear infinite}
+@keyframes spin{to{background-position:32px 0}}
+.seg{display:flex;background:#fff;border:1.5px solid var(--line);border-radius:999px;padding:3px}
+.seg button{min-height:36px;padding:0 14px;border-radius:999px;font-weight:650;font-size:14px;color:var(--mute)}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+#view{flex:1;overflow-y:auto;overscroll-behavior:contain;scroll-behavior:smooth;padding-bottom:150px}
+.pad{padding:6px 16px 0}
+h1.display{font-size:28px;margin:6px 0 2px}
+.sub{color:var(--mute);margin-bottom:12px}
+
+/* tabs */
+#tabs{position:absolute;left:0;right:0;bottom:0;height:var(--tabh);padding-bottom:env(safe-area-inset-bottom,0px);display:flex;background:#fff;border-top:1.5px solid var(--line);z-index:5}
+#tabs button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:650;color:var(--mute);position:relative}
+#tabs button[aria-current=page]{color:var(--ink)}
+#tabs button[aria-current=page]::before{content:"";position:absolute;top:-1.5px;width:28px;height:4px;border-radius:0 0 4px 4px;background:var(--pole-g);background-size:24px 24px}
+.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic.fill{fill:currentColor;stroke:none}
+.ic.sm{width:18px;height:18px}
+
+/* dock: fabs and cta */
+#dock{position:absolute;left:0;right:0;bottom:var(--tabh);padding:12px 16px;display:flex;justify-content:flex-end;gap:10px;pointer-events:none;z-index:4}
+#dock>*{pointer-events:auto}
+#dock.cta-dock{background:linear-gradient(to top,var(--chalk) 70%,transparent);padding-top:22px}
+.fab{display:flex;align-items:center;gap:8px;min-height:52px;padding:0 20px;border-radius:999px;font-weight:700;box-shadow:0 8px 20px rgba(14,26,56,.22)}
+.fab.main{background:var(--ink);color:#fff}
+.fab.alt{background:#fff;border:1.5px solid var(--ink)}
+.cta{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:54px;padding:0 22px;border-radius:999px;background:var(--ink);color:#fff;font-weight:700;font-size:16px}
+.cta.center{justify-content:center}
+.cta[disabled]{opacity:.4;cursor:not-allowed}
+.cta.danger{background:var(--red)}
+.cta.ghost{background:#fff;color:var(--ink);border:1.5px solid var(--line)}
+
+/* chips, fields */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:0 14px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font-weight:650;display:inline-flex;align-items:center;gap:6px}
+.chip small{font-weight:500;color:var(--mute)}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.chip[aria-pressed=true] small{color:#C8D0E6}
+.times{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.times .chip{justify-content:center;padding:0}
+.fld{display:block;margin:0 0 12px}
+.fld>span,legend{display:block;font-weight:650;margin-bottom:6px;font-size:14px}
+.fld input,.fld textarea,.inl input{width:100%;min-height:48px;border:1.5px solid var(--line);border-radius:12px;padding:0 14px;background:#fff}
+.fld textarea{padding:12px 14px;min-height:84px;resize:vertical}
+fieldset{border:0;margin:0 0 14px;padding:0;min-width:0}
+legend{padding:0}
+.inl{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px;color:var(--mute)}
+.inl input{width:auto;min-width:130px}
+.err{color:var(--red);font-weight:600;margin:4px 0 10px;min-height:0}
+.err:empty{display:none}
+.hint{background:var(--blue-tint);border-radius:12px;padding:10px 12px;margin:-4px 0 12px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.hint:empty{display:none}
+.mini{min-height:36px;padding:0 12px;border-radius:999px;background:#fff;border:1.5px solid var(--blue);color:var(--blue);font-weight:700;font-size:14px}
+
+/* days */
+.days{display:flex;gap:8px;overflow-x:auto;padding:2px 16px 12px;margin:0 -16px;scrollbar-width:none}
+.days::-webkit-scrollbar{display:none}
+.sheet .days{margin:0;padding:2px 0 4px}
+.day{flex:none;width:52px;min-height:68px;border-radius:16px;background:#fff;border:1.5px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;position:relative;font-size:13px;color:var(--mute);font-weight:600}
+.day b{font-size:20px;color:var(--ink);font-family:var(--display);font-stretch:115%;font-weight:800}
+.day[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#C8D0E6}
+.day[aria-pressed=true] b{color:#fff}
+.day[disabled]{opacity:.4}
+.day .dot{position:absolute;bottom:5px;width:5px;height:5px;border-radius:50%;background:var(--blue)}
+.day[aria-pressed=true] .dot{background:#fff}
+.day em{position:absolute;bottom:4px;font-style:normal;font-size:10px;color:var(--red);font-weight:700}
+
+/* stats */
+.stats{display:flex;margin:2px 0 14px}
+.stats div{flex:1;padding:0 14px;border-left:1.5px solid var(--line)}
+.stats div:first-child{padding-left:0;border-left:0}
+.stats b{display:block;font-family:var(--display);font-stretch:112%;font-weight:800;font-size:18px;line-height:1.2;white-space:nowrap}
+.stats span{font-size:13px;color:var(--mute)}
+
+/* now card */
+.now{background:var(--ink);color:#fff;border-radius:20px;padding:16px;margin-bottom:16px;position:relative;overflow:hidden}
+.now::before{content:"";position:absolute;left:0;right:0;top:0;height:5px;background:var(--pole-g);background-size:24px 24px}
+.now .row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.now .row+.row{margin-top:14px;padding-top:14px;border-top:1px dashed rgba(255,255,255,.28)}
+.now small{color:#AEB8D6;font-size:13px;display:block}
+.now strong{font-size:18px;display:block;line-height:1.25;margin-top:1px}
+.now .big{font-family:var(--display);font-stretch:125%;font-weight:800;font-size:34px;line-height:1;text-align:right}
+.now .big small{display:inline;font-size:14px;font-family:var(--body);font-weight:600}
+.now .btns{display:flex;gap:8px;margin-top:12px}
+.now .btn{min-height:44px;padding:0 18px;border-radius:999px;background:#fff;color:var(--ink);font-weight:700}
+.now .btn.o{background:transparent;color:#fff;border:1.5px solid rgba(255,255,255,.45)}
+
+/* timeline */
+.tl{position:relative;margin:4px 16px 0}
+.hr{position:absolute;left:0;right:0;height:0;border-top:1px solid var(--line)}
+.hr span{position:absolute;left:0;top:-9px;width:42px;background:var(--chalk);font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums;font-weight:600}
+.closed{position:absolute;left:46px;right:0;border-radius:10px;background:repeating-linear-gradient(-45deg,#E1E5EF 0 6px,#EAEDF4 6px 12px);display:flex;align-items:center;justify-content:center;color:var(--mute);font-size:13px;font-weight:600}
+.gap{position:absolute;left:46px;right:0;border-radius:12px;border:1.5px dashed #9AA6C6;color:var(--blue);display:flex;align-items:center;justify-content:center;gap:6px;font-weight:650;font-size:14px;background:rgba(255,255,255,.55)}
+.bk{position:absolute;left:46px;right:0;border-radius:10px;padding:6px 10px 6px 14px;overflow:hidden;display:flex;flex-direction:column;justify-content:center;background:var(--blue-tint);color:var(--ink);box-shadow:inset 5px 0 0 var(--blue)}
+.bk strong{font-size:15px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bk span{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bk.tight{flex-direction:row;align-items:center;justify-content:space-between;gap:8px}
+.bk.prog{background:var(--ink);color:#fff;box-shadow:inset 5px 0 0 var(--red)}
+.bk.prog span{color:#C8D0E6}
+.bk.done{background:var(--green-tint);box-shadow:inset 5px 0 0 var(--green)}
+.bk.miss{background:var(--red-tint);box-shadow:inset 5px 0 0 var(--red);opacity:.75}
+.bk.miss strong{text-decoration:line-through}
+.nowline{position:absolute;left:34px;right:0;height:0;border-top:2px solid var(--red);z-index:3;pointer-events:none}
+.nowline i{position:absolute;left:-1px;top:-8px;width:14px;height:14px;border-radius:50%;background:var(--red);border:3px solid var(--chalk)}
+.nowline span{position:absolute;right:0;top:-22px;background:var(--red);color:#fff;font-size:12px;font-weight:700;padding:1px 7px;border-radius:8px;font-variant-numeric:tabular-nums}
+
+/* lists */
+.empty{background:#fff;border:1.5px dashed var(--line);border-radius:18px;padding:22px 18px;text-align:center;color:var(--mute);margin:8px 0}
+.empty strong{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
+.empty .mini{margin-top:12px}
+.search{display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:0 14px;margin:10px 0 14px;color:var(--mute)}
+.search input{flex:1;border:0;outline:0;min-height:48px;background:none;color:var(--ink)}
+.row-c{display:flex;align-items:center;gap:12px;width:100%;padding:12px 0;border-bottom:1.5px solid var(--line)}
+.row-c:last-child{border-bottom:0}
+.av{flex:none;width:46px;height:46px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:750;font-size:15px}
+.av.ring{width:58px;height:58px;padding:4px;background:var(--pole-g);background-size:18px 18px}
+.av.ring b{width:100%;height:100%;border-radius:50%;background:var(--ink);display:grid;place-items:center;font-weight:750}
+.av.lg{width:72px;height:72px;font-size:20px}
+.grow{flex:1;min-width:0}
+.grow strong{display:block;line-height:1.25}
+.grow small{display:block;color:var(--mute);font-size:13.5px}
+.tag{display:inline-block;font-size:12.5px;font-weight:650;padding:2px 9px;border-radius:999px;background:var(--blue-tint);color:var(--blue)}
+.tag.sms{background:#F3EBD3;color:#7A5A00}
+.bcard{display:flex;align-items:center;gap:14px;width:100%;background:#fff;border-radius:20px;padding:14px;margin-bottom:12px;border:1.5px solid var(--line)}
+.bcard .stars{display:flex;align-items:center;gap:4px;font-weight:700;margin-top:3px}
+.bcard .stars .ic{color:#C98A00}
+.bcard .next{text-align:right;font-size:12.5px;color:var(--mute);flex:none}
+.bcard .next b{display:block;color:var(--ink);font-size:16px;font-family:var(--display);font-stretch:112%;font-weight:800}
+.bcard .next.none b{font-size:14px;font-family:var(--body);font-stretch:100%}
+
+/* profile */
+.back{display:inline-flex;align-items:center;gap:4px;min-height:44px;font-weight:650;color:var(--mute);margin-left:-6px}
+.phead{display:flex;gap:14px;align-items:center;margin-bottom:14px}
+.sect{margin:18px 0 8px;font-weight:750;font-size:17px}
+.svc{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:62px;padding:10px 14px;background:#fff;border:1.5px solid var(--line);border-radius:16px;margin-bottom:8px}
+.svc[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.svc small{display:block;color:var(--mute)}
+.svc b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.again{background:var(--blue-tint);border-radius:18px;padding:14px;display:flex;align-items:center;gap:12px}
+.again .ic{color:var(--blue)}
+.grp{font-size:13px;color:var(--mute);font-weight:650;margin:10px 0 6px}
+
+/* talon */
+.talon-wrap{filter:drop-shadow(0 8px 16px rgba(14,26,56,.12));margin-bottom:18px}
+.talon{background:#fff;position:relative;border-radius:8px;
+  -webkit-mask:radial-gradient(circle 12px at 0 calc(100% - 78px),#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 12px at 100% calc(100% - 78px),#0000 98%,#000) right/51% 100% no-repeat;
+  mask:radial-gradient(circle 12px at 0 calc(100% - 78px),#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 12px at 100% calc(100% - 78px),#0000 98%,#000) right/51% 100% no-repeat}
+.talon::before{content:"";display:block;height:8px;background:var(--pole-g);background-size:32px 32px}
+.talon .main{padding:16px 18px 14px}
+.talon .when{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.talon .time{font-family:var(--display);font-stretch:130%;font-weight:800;font-size:54px;line-height:1;letter-spacing:-.02em}
+.talon .day-l{font-weight:700;font-size:16px;text-align:right}
+.talon .day-l small{display:block;font-weight:500;color:var(--mute)}
+.talon .who{margin-top:12px}
+.talon .stub{height:78px;border-top:2px dashed var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 18px}
+.talon .code{font-family:var(--display);font-stretch:130%;font-weight:800;font-size:22px;letter-spacing:.06em}
+.talon .acts{display:flex;gap:8px}
+.talon .acts button{min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);font-weight:650;font-size:14px}
+.talon .acts .del{color:var(--red);border-color:#F0C3C5}
+.note{display:flex;gap:10px;align-items:flex-start;color:var(--mute);font-size:14px;margin:0 0 16px}
+.past{background:#fff;border-radius:16px;padding:4px 14px;border:1.5px solid var(--line)}
+
+/* sheet */
+#sheets{position:absolute;inset:0;z-index:20;pointer-events:none}
+#sheets.open{pointer-events:auto}
+.scrim{position:absolute;inset:0;background:rgba(14,26,56,.5)}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:90%;overflow-y:auto;background:var(--chalk);border-radius:28px 28px 0 0;padding:8px 18px calc(22px + env(safe-area-inset-bottom,0px));animation:up .28s cubic-bezier(.2,.9,.3,1)}
+@keyframes up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.grab{width:44px;height:5px;border-radius:3px;background:#B8C0D6;margin:4px auto 12px}
+.sheet h2{font-family:var(--display);font-stretch:120%;font-weight:800;font-size:23px;margin-bottom:12px}
+.sheet .sum{background:#fff;border-radius:16px;padding:4px 14px;margin-bottom:14px}
+.sum .r{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1.5px solid var(--line)}
+.sum .r:last-child{border-bottom:0}
+.sum .r span{color:var(--mute)}
+.sum .r b{text-align:right}
+.stack{display:flex;flex-direction:column;gap:10px}
+.seg3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.seg3 .chip{justify-content:center;padding:0 6px}
+a.mini{display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+
+/* settings */
+.card{background:#fff;border-radius:18px;padding:4px 16px;margin-bottom:14px;border:1.5px solid var(--line)}
+.sw{flex:none;width:52px;height:32px;border-radius:999px;background:#C3CADC;position:relative;transition:background .15s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw[aria-checked=true]{background:var(--ink)}
+.sw[aria-checked=true]::after{transform:translateX(20px)}
+.toast{position:absolute;left:16px;right:16px;bottom:calc(var(--tabh) + 84px);z-index:30;background:var(--ink);color:#fff;border-radius:14px;padding:12px 16px;font-weight:650;box-shadow:0 10px 30px rgba(14,26,56,.3);animation:up .25s ease}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="phone" id="app">
+    <header class="top">
+      <div class="logo"><i aria-hidden="true"></i>Navbat</div>
+      <div class="seg" role="group" aria-label="Ko'rinish">
+        <button data-act="role" data-r="client" aria-pressed="true">Mijoz</button>
+        <button data-act="role" data-r="barber" aria-pressed="false">Sartarosh</button>
+      </div>
+    </header>
+    <main id="view" tabindex="-1"></main>
+    <div id="dock"></div>
+    <nav id="tabs" aria-label="Bo'limlar"></nav>
+    <div id="sheets"></div>
+    <div id="toast-root" aria-live="polite"></div>
+  </div>
+</div>
+
+<script>
+(()=>{
+'use strict';
+
+/* ---------- helpers ---------- */
+const $=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const hm=m=>pad(Math.floor(m/60))+':'+pad(m%60);
+const parseHM=s=>{const p=String(s).split(':').map(Number);return p[0]*60+(p[1]||0)};
+const money=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+" so'm";
+const durLabel=m=>m<60?m+' daq':Math.floor(m/60)+' s'+(m%60?' '+(m%60)+' daq':'');
+const STEP=15, PX=1.8;
+const DOW=['Yak','Du','Se','Chor','Pay','Ju','Sha'];
+const DOWF=['Yakshanba','Dushanba','Seshanba','Chorshanba','Payshanba','Juma','Shanba'];
+const MON=['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'];
+const key=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const pk=k=>{const p=k.split('-').map(Number);return new Date(p[0],p[1]-1,p[2])};
+const addDays=(k,n)=>{const d=pk(k);d.setDate(d.getDate()+n);return key(d)};
+const isoWd=k=>pk(k).getDay()||7;
+const TODAY=key(new Date());
+const realStart=Date.now(), demoStart=11*60+20;
+const nowMin=()=>Math.min(23*60+59,demoStart+Math.floor((Date.now()-realStart)/60000));
+const initials=n=>String(n).trim().split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase();
+const digits=s=>String(s||'').replace(/\D/g,'');
+const uid=()=>'x'+Math.random().toString(36).slice(2,9);
+const code=()=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<4;i++)s+=a[Math.floor(Math.random()*a.length)];return s};
+function fmtPhone(s){let d=digits(s);if(d.length===9)d='998'+d;return d.length===12&&d.startsWith('998')?`+998 ${d.slice(3,5)} ${d.slice(5,8)} ${d.slice(8,10)} ${d.slice(10)}`:(s||'')}
+const validPhone=s=>{let d=digits(s);if(d.startsWith('998'))d=d.slice(3);return d.length===9};
+function dayName(k){if(k===TODAY)return 'Bugun';if(k===addDays(TODAY,1))return 'Ertaga';return DOWF[pk(k).getDay()]}
+const dayShort=k=>{const d=pk(k);return `${d.getDate()}-${MON[d.getMonth()]}`};
+
+const ICONS={
+ calendar:'<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/>',
+ users:'<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14.3c1.6.6 2.7 2 3 4.7"/>',
+ sliders:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+ search:'<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
+ ticket:'<path d="M4 7.5A1.5 1.5 0 0 1 5.5 6h13A1.5 1.5 0 0 1 20 7.5V10a2 2 0 0 0 0 4v2.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5V14a2 2 0 0 0 0-4z"/><path d="M14 7v10" stroke-dasharray="2 2.2"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ phone:'<path d="M6.5 4h3l1.5 4-2 1.3a10 10 0 0 0 5.7 5.7L16 13l4 1.5v3a2 2 0 0 1-2 2A14 14 0 0 1 4.5 6a2 2 0 0 1 2-2z"/>',
+ check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+ x:'<path d="M6 6l12 12M18 6 6 18"/>',
+ back:'<path d="m14.5 5-7 7 7 7"/>',
+ walk:'<path d="M13 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5M4 12h10m0 0-3.5-3.5M14 12l-3.5 3.5"/>',
+ repeat:'<path d="M5 12a7 7 0 0 1 12-4.9L19 9M19 4v5h-5M19 12a7 7 0 0 1-12 4.9L5 15M5 20v-5h5"/>',
+ bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"/>',
+ star:'<path d="m12 3.5 2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.8l6-.8z"/>'
+};
+const ic=(n,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+
+/* ---------- data ---------- */
+const std=[[540,780],[840,1200]];
+const DB={
+ me:{id:'u1',name:'Aziz Rahimov',phone:'+998 90 123 45 67'},
+ barbers:[
+  {id:'b1',name:'Jasur Karimov',shop:'Fade House, Chilonzor',rating:4.9,count:212,buffer:0,sms:true,styles:['Fade','Klassik','Taper'],
+   hours:{1:std,2:std,3:std,4:std,5:std,6:std,7:[[600,1020]]},timeOff:[],
+   services:[{id:'s1',name:'Soch olish',dur:30,price:60000},{id:'s2',name:'Soqol',dur:20,price:40000},{id:'s3',name:'Soch va soqol',dur:50,price:90000},{id:'s4',name:'Bolalar uchun',dur:30,price:50000}]},
+  {id:'b2',name:'Bekzod Aliyev',shop:'Usta Barber, Yunusobod',rating:4.8,count:156,buffer:0,sms:true,styles:['Klassik','Soqol dizayni'],
+   hours:{1:null,2:[[600,840],[900,1260]],3:[[600,840],[900,1260]],4:[[600,840],[900,1260]],5:[[600,840],[900,1260]],6:[[600,840],[900,1260]],7:[[600,840],[900,1260]]},timeOff:[],
+   services:[{id:'s1',name:'Soch olish',dur:40,price:70000},{id:'s2',name:'Soqol',dur:20,price:45000},{id:'s3',name:'Soch va soqol',dur:55,price:100000},{id:'s4',name:'Bosh massaji',dur:15,price:25000}]},
+  {id:'b3',name:'Sardor Rahimov',shop:"Sardor, Mirzo Ulug'bek",rating:4.7,count:98,buffer:0,sms:false,styles:['Fade','Bolalar'],
+   hours:{1:[[540,1080]],2:[[540,1080]],3:[[540,1080]],4:[[540,1080]],5:[[540,1080]],6:[[540,1080]],7:null},timeOff:[],
+   services:[{id:'s1',name:'Soch olish',dur:30,price:55000},{id:'s2',name:'Soqol',dur:20,price:35000},{id:'s3',name:'Soch va soqol',dur:45,price:80000}]}
+ ],
+ customers:[],bookings:[]
+};
+function mkC(barberId,name,phone,o={}){const c=Object.assign({id:uid(),barberId,name,phone,userId:null,notes:'',style:'',visits:0,last:null,telegram:false},o);DB.customers.push(c);return c}
+function mkB(barberId,custId,svcId,date,start,status,via){
+  const b=DB.barbers.find(x=>x.id===barberId),s=b.services.find(x=>x.id===svcId);
+  DB.bookings.push({id:uid(),barberId,customerId:custId,serviceId:svcId,date,start,end:start+s.dur,status,via,source:via==='online'?'ONLINE':via==='walk'?'WALK_IN':'MANUAL',price:s.price,code:code()});
+}
+(function seed(){
+  const ali=mkC('b1','Ali Valiyev','+998 90 111 22 33',{visits:12,style:'Fade 2, yon tomoni 1 mm',notes:'Soqolni qisqa qoldiring.',telegram:true,last:addDays(TODAY,-9)});
+  const dil=mkC('b1','Dilshod Saidov','+998 94 222 33 44',{visits:5,telegram:true,last:addDays(TODAY,-14)});
+  const rus=mkC('b1','Rustam Ergashev','+998 93 333 44 55',{visits:8,style:'Klassik, qaychi bilan',telegram:true,last:addDays(TODAY,-12)});
+  const ota=mkC('b1','Otabek Nazarov','+998 97 444 55 66',{visits:3,telegram:true,last:addDays(TODAY,-30)});
+  const she=mkC('b1','Sherzod Tursunov','+998 90 555 66 77',{visits:1,notes:"Qo'ng'iroq qilib yozilgan.",last:addDays(TODAY,-40)});
+  const jam=mkC('b1','Jamshid Qodirov','+998 88 666 77 88',{visits:21,style:'Taper, tepasi uzunroq',notes:'Doim 15:30 atrofida keladi.',telegram:true,last:addDays(TODAY,-7)});
+  const me=mkC('b1',DB.me.name,DB.me.phone,{userId:'u1',visits:4,telegram:true,last:addDays(TODAY,-21),style:'Fade 1'});
+  mkB('b1',ali.id,'s3',TODAY,540,'COMPLETED','online');
+  mkB('b1',dil.id,'s1',TODAY,600,'COMPLETED','call');
+  mkB('b1',rus.id,'s3',TODAY,660,'IN_PROGRESS','online');
+  mkB('b1',ota.id,'s2',TODAY,720,'WAITING','online');
+  mkB('b1',she.id,'s1',TODAY,840,'WAITING','call');
+  mkB('b1',jam.id,'s3',TODAY,930,'WAITING','online');
+  mkB('b1',ali.id,'s1',addDays(TODAY,1),600,'WAITING','online');
+  mkB('b1',dil.id,'s1',addDays(TODAY,1),720,'WAITING','chat');
+  mkB('b1',me.id,'s3',addDays(TODAY,-21),600,'COMPLETED','online');
+  mkB('b1',me.id,'s1',addDays(TODAY,1),960,'WAITING','online');
+  const c1=mkC('b3','Nodir Hamidov','+998 91 700 10 20',{visits:2}),c2=mkC('b3','Farrux Olimov','+998 91 700 30 40',{visits:6});
+  mkB('b3',c1.id,'s1',TODAY,600,'WAITING','online');
+  mkB('b3',c2.id,'s3',TODAY,780,'WAITING','call');
+  mkB('b3',c1.id,'s2',addDays(TODAY,1),660,'WAITING','online');
+})();
+
+/* ---------- domain: slots, conflicts ---------- */
+const barberOf=id=>DB.barbers.find(b=>b.id===id);
+const svcOf=(b,id)=>b.services.find(s=>s.id===id);
+const custOf=id=>DB.customers.find(c=>c.id===id);
+const isActive=x=>x.status!=='CANCELLED'&&x.status!=='NO_SHOW';
+const bookingsOn=(bid,date)=>DB.bookings.filter(x=>x.barberId===bid&&x.date===date).sort((a,b)=>a.start-b.start);
+function subtract(ivs,blk){const out=[];for(const [a,b] of ivs){if(blk[1]<=a||blk[0]>=b){out.push([a,b]);continue}if(blk[0]>a)out.push([a,blk[0]]);if(blk[1]<b)out.push([blk[1],b])}return out}
+function freeIntervals(b,date){
+  let ivs=(b.hours[isoWd(date)]||[]).map(x=>[x[0],x[1]]);
+  const blocks=[...b.timeOff.filter(t=>t.date===date).map(t=>[t.start,t.end]),...bookingsOn(b.id,date).filter(isActive).map(x=>[x.start,x.end])];
+  for(const k of blocks)ivs=subtract(ivs,k);
+  return ivs;
+}
+function slotsFor(b,date,svc){
+  const need=svc.dur+b.buffer,floor=date===TODAY?nowMin():-1,out=[];
+  for(const [a,z] of freeIntervals(b,date))for(let t=Math.ceil(a/STEP)*STEP;t+need<=z;t+=STEP)if(t>=floor)out.push(t);
+  return out;
+}
+function nearestFree(b,date,dur,from,gran){
+  for(const [a,z] of freeIntervals(b,date)){const t=Math.ceil(Math.max(a,from)/gran)*gran;if(t+dur+b.buffer<=z)return t}
+  return null;
+}
+/* Mirrors the Postgres EXCLUDE constraint: returns a conflict or null (HTTP 409 in the real API). */
+function conflict(bid,date,start,end,ignoreId){
+  const b=barberOf(bid);
+  const hit=bookingsOn(bid,date).find(x=>x.id!==ignoreId&&isActive(x)&&x.start<end&&start<x.end);
+  if(hit)return {type:'booking',with:hit};
+  if(b.timeOff.some(t=>t.date===date&&t.start<end&&start<t.end))return {type:'off'};
+  if(!(b.hours[isoWd(date)]||[]).some(([a,z])=>start>=a&&end<=z))return {type:'hours'};
+  return null;
+}
+function conflictText(c,b,date,dur,from){
+  if(c.type==='booking'){const x=c.with,cu=custOf(x.customerId);return `Bu vaqt band: ${hm(x.start)}–${hm(x.end)}, ${cu?cu.name:'mijoz'}.`}
+  if(c.type==='off')return "Bu vaqt tanaffus yoki band vaqtga to'g'ri keladi.";
+  return "Bu vaqt ish vaqtidan tashqarida.";
+}
+function nextLabel(b){
+  const svc=[...b.services].sort((x,y)=>x.dur-y.dur)[0];
+  for(let i=0;i<7;i++){const k=addDays(TODAY,i);const t=nearestFree(b,k,svc.dur,k===TODAY?nowMin():0,STEP);if(t!=null)return {k,t,label:`${dayName(k)} ${hm(t)}`}}
+  return null;
+}
+function findCust(bid,phone){const d=digits(phone).slice(-9);if(d.length<9)return null;return DB.customers.find(c=>c.barberId===bid&&digits(c.phone).slice(-9)===d)||null}
+function getCust(bid,name,phone,userId){
+  let c=phone?findCust(bid,phone):null;
+  if(!c)c=mkC(bid,name||'Ismsiz mijoz',phone?fmtPhone(phone):'',{userId:userId||null,telegram:!!userId});
+  else if(userId&&!c.userId){c.userId=userId;c.telegram=true}
+  return c;
+}
+function createBooking(o){
+  const b=barberOf(o.barberId),s=svcOf(b,o.serviceId),end=o.start+s.dur;
+  const c=conflict(o.barberId,o.date,o.start,end);
+  if(c)return {error:c};
+  const bk={id:uid(),barberId:o.barberId,customerId:o.customerId,serviceId:o.serviceId,date:o.date,start:o.start,end,status:'WAITING',via:o.via,source:o.via==='online'?'ONLINE':o.via==='walk'?'WALK_IN':'MANUAL',price:s.price,code:code()};
+  DB.bookings.push(bk);return {booking:bk};
+}
+function setStatus(id,s){
+  const x=DB.bookings.find(k=>k.id===id);if(!x)return;
+  x.status=s;
+  if(s==='COMPLETED'){const c=custOf(x.customerId);if(c){c.visits++;c.last=x.date}}
+  toast({IN_PROGRESS:'Boshlandi',COMPLETED:'Tugadi',NO_SHOW:'Kelmadi deb belgilandi',CANCELLED:'Navbat bekor qilindi',WAITING:'Navbat qaytarildi'}[s]);
+}
+const VIA={online:'Online',call:"Qo'ng'iroq",chat:'Yozdi',walk:'Keldi'};
+
+/* ---------- state ---------- */
+const S={role:'client',bTab:'plan',cTab:'barbers',date:TODAY,bq:'',cq:'',profile:null,cb:null,Q:null};
+const MY=()=>barberOf('b1');
+
+/* ---------- toast & sheets ---------- */
+let toastT=null;
+function toast(msg){const r=$('#toast-root');r.innerHTML=`<div class="toast" role="status">${esc(msg)}</div>`;clearTimeout(toastT);toastT=setTimeout(()=>r.innerHTML='',2600)}
+let lastFocus=null;
+function openSheet(html){
+  lastFocus=document.activeElement;
+  const r=$('#sheets');r.innerHTML=`<div class="scrim" data-act="close"></div><section class="sheet" role="dialog" aria-modal="true">${'<div class="grab"></div>'+html}</section>`;
+  r.classList.add('open');
+}
+function closeSheet(){const r=$('#sheets');r.classList.remove('open');r.innerHTML='';if(lastFocus&&lastFocus.focus)try{lastFocus.focus()}catch(e){}}
+
+/* ---------- views: shared ---------- */
+function dayStrip(sel,act,b,disableOff){
+  let h='<div class="days" role="group" aria-label="Kun tanlash">';
+  for(let i=0;i<7;i++){
+    const k=addDays(TODAY,i),d=pk(k),off=b&&!b.hours[isoWd(k)];
+    const cnt=b?bookingsOn(b.id,k).filter(isActive).length:0;
+    h+=`<button class="day" data-act="${act}" data-d="${k}" aria-pressed="${k===sel}" ${off&&disableOff?'disabled':''} aria-label="${dayName(k)}, ${dayShort(k)}"><span>${i===0?'Bugun':DOW[d.getDay()]}</span><b>${d.getDate()}</b>${cnt&&!off?'<i class="dot"></i>':''}${off?'<em>dam</em>':''}</button>`;
+  }
+  return h+'</div>';
+}
+
+/* ---------- barber: plan ---------- */
+function planView(b){
+  const d=S.date,isToday=d===TODAY,wd=isoWd(d);
+  const list=bookingsOn(b.id,d).filter(x=>x.status!=='CANCELLED');
+  const live=list.filter(isActive);
+  const free=freeIntervals(b,d).map(([a,z])=>[isToday?Math.max(a,nowMin()):a,z]).filter(([a,z])=>z>a);
+  const freeMin=free.reduce((s,[a,z])=>s+(z-a),0);
+  const income=live.reduce((s,x)=>s+x.price,0);
+  let h=`<section class="pad"><h1 class="display">${dayName(d)}</h1><p class="sub">${dayShort(d)}, ${DOWF[pk(d).getDay()].toLowerCase()}</p>${dayStrip(d,'day',b,false)}`;
+  h+=`<div class="stats"><div><b class="num">${live.length}</b><span>navbat</span></div><div><b class="num">${durLabel(freeMin)}</b><span>bo'sh vaqt</span></div><div><b class="num">${String(income).replace(/\B(?=(\d{3})+(?!\d))/g,' ')}</b><span>so'm tushum</span></div></div>`;
+  if(isToday){
+    const prog=list.find(x=>x.status==='IN_PROGRESS');
+    const nxt=list.filter(x=>x.status==='WAITING'&&x.start>=nowMin()-5).sort((a,c)=>a.start-c.start)[0];
+    if(prog||nxt){
+      h+='<div class="now">';
+      if(prog){const c=custOf(prog.customerId),s=svcOf(b,prog.serviceId),left=Math.max(0,prog.end-nowMin());
+        h+=`<div class="row"><div><small>Hozir stulda</small><strong>${esc(c.name)}</strong><span class="muted" style="color:#C8D0E6">${esc(s.name)}, ${hm(prog.end)} gacha</span></div><div class="big num">${left}<small> daq</small></div></div><div class="btns"><button class="btn" data-act="bk-status" data-id="${prog.id}" data-s="COMPLETED">Tugatdim</button></div>`}
+      if(nxt){const c=custOf(nxt.customerId),s=svcOf(b,nxt.serviceId),w=nxt.start-nowMin();
+        h+=`<div class="row"><div><small>Keyingi mijoz</small><strong>${esc(c.name)}</strong><span style="color:#C8D0E6">${esc(s.name)}, ${hm(nxt.start)}</span></div><div class="big num">${w>0?w:0}<small> daq</small></div></div><div class="btns"><button class="btn" data-act="bk-status" data-id="${nxt.id}" data-s="IN_PROGRESS">Keldi, boshlayman</button><button class="btn o" data-act="bk-status" data-id="${nxt.id}" data-s="NO_SHOW">Kelmadi</button></div>`}
+      h+='</div>';
+    }
+  }
+  const hrsAll=Object.values(b.hours).filter(Boolean).flat();
+  const START=Math.floor(Math.min(...hrsAll.map(x=>x[0]))/60)*60,END=Math.ceil(Math.max(...hrsAll.map(x=>x[1]))/60)*60;
+  if(!b.hours[wd]&&!list.length){
+    h+=`<div class="empty"><strong>Bu kun dam olish kuni</strong>Ish vaqtini Sozlamalar bo'limida o'zgartirishingiz mumkin.<br><button class="mini" data-act="btab" data-t="settings">Sozlamalarni ochish</button></div></section>`;
+    return h;
+  }
+  h+=`</section><div class="tl" style="height:${(END-START)*PX}px" id="tl" data-start="${START}">`;
+  for(let t=START;t<=END;t+=60)h+=`<div class="hr" style="top:${(t-START)*PX}px"><span>${hm(t)}</span></div>`;
+  let closed=[[START,END]];for(const [a,z] of (b.hours[wd]||[]))closed=subtract(closed,[a,z]);
+  for(const [a,z] of closed){const inner=a>START&&z<END;h+=`<div class="closed" style="top:${(a-START)*PX}px;height:${(z-a)*PX}px">${!b.hours[wd]?'Dam olish kuni':inner?'Tanaffus':''}</div>`}
+  for(const t of b.timeOff.filter(t=>t.date===d))h+=`<div class="closed" style="top:${(t.start-START)*PX}px;height:${(t.end-t.start)*PX}px">${esc(t.reason||'Band vaqt')}</div>`;
+  for(const [a,z] of free){if(z-a<20)continue;const s0=Math.ceil(a/STEP)*STEP;if(z-s0<20)continue;
+    h+=`<button class="gap" data-act="add-at" data-t="${s0}" style="top:${(a-START)*PX+2}px;height:${(z-a)*PX-4}px" aria-label="Bo'sh vaqt ${hm(a)}dan, navbat qo'shish">${ic('plus','sm')}Bo'sh, ${durLabel(z-a)}</button>`}
+  for(const x of list){
+    const c=custOf(x.customerId),s=svcOf(b,x.serviceId),dur=x.end-x.start;
+    const cls={WAITING:'',IN_PROGRESS:'prog',COMPLETED:'done',NO_SHOW:'miss'}[x.status];
+    const tight=dur<30;
+    h+=`<button class="bk ${cls} ${tight?'tight':''}" data-act="open-bk" data-id="${x.id}" style="top:${(x.start-START)*PX+1}px;height:${dur*PX-2}px"><strong>${esc(c.name)}</strong>${tight?`<span class="num">${hm(x.start)}</span>`:`<span class="num">${hm(x.start)}–${hm(x.end)}, ${esc(s.name)}</span>`}</button>`;
+  }
+  if(isToday&&nowMin()>=START&&nowMin()<=END)h+=`<div class="nowline" style="top:${(nowMin()-START)*PX}px"><i></i><span>${hm(nowMin())}</span></div>`;
+  return h+'</div>';
+}
+
+/* ---------- barber: clients ---------- */
+function ago(k){if(!k)return 'hali kelmagan';const n=Math.round((pk(TODAY)-pk(k))/864e5);return n<=0?'bugun':n===1?'kecha':n+' kun oldin'}
+function clientRows(b,q){
+  const t=q.trim().toLowerCase();
+  const list=DB.customers.filter(c=>c.barberId===b.id&&(!t||c.name.toLowerCase().includes(t)||digits(c.phone).includes(digits(t)||'zzz'))).sort((a,c)=>c.visits-a.visits);
+  if(!list.length)return `<div class="empty"><strong>Mijoz topilmadi</strong>Telefon yoki ism bo'yicha qayta qidiring. Yangi mijozni navbat qo'shganda kiritasiz.</div>`;
+  return list.map(c=>`<button class="row-c" data-act="open-cust" data-id="${c.id}"><span class="av">${esc(initials(c.name))}</span><span class="grow"><strong>${esc(c.name)}</strong><small class="num">${esc(c.phone||'telefonsiz')}</small><small>${c.visits} tashrif, oxirgisi ${ago(c.last)}</small></span><span class="tag ${c.telegram?'':'sms'}">${c.telegram?'Telegram':'SMS'}</span></button>`).join('');
+}
+function clientsView(b){
+  return `<section class="pad"><h1 class="display">Mijozlar</h1><p class="sub">${DB.customers.filter(c=>c.barberId===b.id).length} ta mijoz sizning bazangizda</p>
+  <label class="search">${ic('search')}<input data-in="cq" value="${esc(S.cq)}" placeholder="Ism yoki telefon" inputmode="search" aria-label="Mijoz qidirish"></label><div id="clist">${clientRows(b,S.cq)}</div></section>`;
+}
+
+/* ---------- barber: settings ---------- */
+function settingsView(b){
+  let h=`<section class="pad"><h1 class="display">Sozlamalar</h1><p class="sub">${esc(b.name)}, ${esc(b.shop)}</p><div class="sect" style="margin-top:6px">Ish vaqti</div><div class="card">`;
+  for(const wd of [1,2,3,4,5,6,7]){const hrs=b.hours[wd];
+    h+=`<div class="row-c"><span class="grow"><strong>${DOWF[wd%7]}</strong><small class="num">${hrs?hrs.map(x=>hm(x[0])+'–'+hm(x[1])).join(', '):'Dam olish'}</small></span><button class="sw" role="switch" aria-checked="${!!hrs}" aria-label="${DOWF[wd%7]} ish kuni" data-act="toggle-day" data-wd="${wd}"></button></div>`}
+  h+=`</div><button class="cta ghost center" data-act="off-open">${ic('plus','sm')}Tanaffus yoki band vaqt qo'shish</button>`;
+  const offs=b.timeOff.filter(t=>t.date>=TODAY).sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:x.start-y.start);
+  if(offs.length)h+=`<div class="card" style="margin-top:14px">${offs.map((t,i)=>`<div class="row-c"><span class="grow"><strong>${esc(t.reason||'Band vaqt')}</strong><small class="num">${dayName(t.date)}, ${hm(t.start)}–${hm(t.end)}</small></span><button class="mini" data-act="off-del" data-id="${t.id}">O'chirish</button></div>`).join('')}</div>`;
+  h+=`<div class="sect">Xizmatlar</div><div class="card">${b.services.map(s=>`<div class="row-c"><span class="grow"><strong>${esc(s.name)}</strong><small>${durLabel(s.dur)}</small></span><b class="num">${money(s.price)}</b></div>`).join('')}</div>`;
+  h+=`<div class="sect">Eslatmalar</div><div class="card"><div class="row-c"><span class="grow"><strong>Telegramsiz mijozlarga SMS</strong><small>Eslatma 24 soat va 2 soat oldin boradi</small></span><button class="sw" role="switch" aria-checked="${b.sms}" aria-label="SMS zaxira kanali" data-act="toggle-sms"></button></div></div></section>`;
+  return h;
+}
+
+/* ---------- client: barbers & profile ---------- */
+function barberCards(q){
+  const t=q.trim().toLowerCase();
+  const list=DB.barbers.filter(b=>!t||b.name.toLowerCase().includes(t)||b.shop.toLowerCase().includes(t));
+  if(!list.length)return `<div class="empty"><strong>Sartarosh topilmadi</strong>Boshqa ism yoki hudud bilan qidirib ko'ring.</div>`;
+  return list.map(b=>{const n=nextLabel(b),from=Math.min(...b.services.map(s=>s.price));
+    return `<button class="bcard" data-act="open-barber" data-id="${b.id}"><span class="av ring"><b>${esc(initials(b.name))}</b></span><span class="grow"><strong>${esc(b.name)}</strong><small>${esc(b.shop)}</small><span class="stars">${ic('star','fill sm')}<span class="num">${b.rating.toFixed(1)}</span><small style="display:inline">(${b.count})</small></span><small class="num">${money(from)} dan</small></span><span class="next ${n?'':'none'}">Eng yaqin<b class="num">${n?esc(n.label):'Joy yo\'q'}</b></span></button>`}).join('');
+}
+function barberListView(){
+  return `<section class="pad"><h1 class="display">Sartarosh toping</h1><p class="sub">Bo'sh vaqtni ko'ring va 2 tap bilan yoziling.</p>
+  <label class="search">${ic('search')}<input data-in="bq" value="${esc(S.bq)}" placeholder="Ism yoki sartaroshxona" inputmode="search" aria-label="Sartarosh qidirish"></label><div id="blist">${barberCards(S.bq)}</div></section>`;
+}
+function lastDone(b){return DB.bookings.filter(x=>x.barberId===b.id&&x.status==='COMPLETED'&&custOf(x.customerId).userId===DB.me.id).sort((a,c)=>c.date<a.date?-1:1)[0]}
+function profileView(){
+  const b=barberOf(S.profile),cb=S.cb,svc=svcOf(b,cb.svcId);
+  let h=`<section class="pad"><button class="back" data-act="back">${ic('back','sm')}${cb.moveId?'Navbatlarim':'Sartaroshlar'}</button>
+  <div class="phead"><span class="av ring" style="width:72px;height:72px"><b style="font-size:20px">${esc(initials(b.name))}</b></span><div><h1 class="display" style="font-size:24px;margin:0">${esc(b.name)}</h1><p class="muted">${esc(b.shop)}</p><p style="font-weight:700;display:flex;align-items:center;gap:4px;margin-top:2px"><span style="color:#C98A00;display:flex">${ic('star','fill sm')}</span><span class="num">${b.rating.toFixed(1)}</span><span class="muted" style="font-weight:500">${b.count} sharh</span></p></div></div>
+  <div class="chips">${b.styles.map(s=>`<span class="tag">${esc(s)}</span>`).join('')}</div>`;
+  const ld=!cb.moveId&&lastDone(b);
+  if(ld){const s=svcOf(b,ld.serviceId),n=nearestFree(b,TODAY,s.dur,nowMin(),STEP);
+    h+=`<div class="sect">Avvalgidek</div><div class="again">${ic('repeat')}<span class="grow"><strong>${esc(s.name)}</strong><small>Oxirgi marta ${ago(ld.date)}</small></span><button class="mini" data-act="c-repeat" data-s="${s.id}">Shuni tanlash</button></div>`}
+  h+=`<div class="sect">Xizmat</div>${b.services.map(s=>`<button class="svc" data-act="c-svc" data-id="${s.id}" aria-pressed="${s.id===cb.svcId}"><span><strong>${esc(s.name)}</strong><small>${durLabel(s.dur)}</small></span><b>${money(s.price)}</b></button>`).join('')}`;
+  h+=`<div class="sect">Kun</div>${dayStrip(cb.date,'c-day',b,true)}<div class="sect" style="margin-top:6px">Bo'sh vaqt</div>`;
+  const sl=slotsFor(b,cb.date,svc);
+  if(!sl.length){
+    let nk=null;for(let i=1;i<14;i++){const k=addDays(cb.date,i);if(slotsFor(b,k,svc).length){nk=k;break}}
+    h+=`<div class="empty"><strong>${dayName(cb.date)} bo'sh vaqt yo'q</strong>${nk&&addDays(TODAY,6)>=nk?`Eng yaqin bo'sh kun: ${dayName(nk).toLowerCase()}.<br><button class="mini" data-act="c-day" data-d="${nk}">${dayName(nk)}ga o'tish</button>`:'Boshqa kunni tanlang.'}</div>`;
+  }else{
+    const g=[["Ertalab",sl.filter(t=>t<720)],["Kunduzi",sl.filter(t=>t>=720&&t<1020)],["Kechqurun",sl.filter(t=>t>=1020)]];
+    for(const [n,arr] of g)if(arr.length)h+=`<div class="grp">${n}</div><div class="times">${arr.map(t=>`<button class="chip num" data-act="c-slot" data-t="${t}" aria-pressed="${cb.slot===t}">${hm(t)}</button>`).join('')}</div>`;
+  }
+  return h+'</section>';
+}
+function dockClient(){
+  if(S.role!=='client'||S.cTab!=='barbers'||!S.profile||!S.cb||S.cb.slot==null)return '';
+  const b=barberOf(S.profile),s=svcOf(b,S.cb.svcId);
+  return `<button class="cta" data-act="c-confirm"><span>${S.cb.moveId?"Ko'chirish":'Navbat olish'}, <span class="num">${hm(S.cb.slot)}</span></span><span class="num">${money(s.price)}</span></button>`;
+}
+
+/* ---------- client: tickets ---------- */
+function myBookings(){return DB.bookings.filter(x=>custOf(x.customerId).userId===DB.me.id)}
+function ticketsView(){
+  const mine=myBookings();
+  const up=mine.filter(x=>x.status==='WAITING'&&(x.date>TODAY||(x.date===TODAY&&x.end>nowMin()))).sort((a,c)=>a.date===c.date?a.start-c.start:a.date<c.date?-1:1);
+  const past=mine.filter(x=>!up.includes(x)).sort((a,c)=>a.date<c.date?1:-1);
+  let h=`<section class="pad"><h1 class="display">Navbatlarim</h1><p class="sub">Talon bilan sartaroshga boring.</p>`;
+  if(!up.length)h+=`<div class="empty"><strong>Faol navbat yo'q</strong>Sartarosh tanlab, bo'sh vaqtga yoziling.<br><button class="mini" data-act="ctab" data-t="barbers">Sartarosh topish</button></div>`;
+  for(const x of up){const b=barberOf(x.barberId),s=svcOf(b,x.serviceId);
+    h+=`<div class="talon-wrap"><div class="talon"><div class="main"><div class="when"><span class="time num">${hm(x.start)}</span><span class="day-l">${dayName(x.date)}<small>${dayShort(x.date)}</small></span></div><div class="who"><strong>${esc(b.name)}</strong><br><span class="muted">${esc(b.shop)}</span><br><span>${esc(s.name)}, ${durLabel(s.dur)}, <span class="num">${money(x.price)}</span></span></div></div><div class="stub"><span class="code" aria-label="Talon kodi ${x.code}">${x.code}</span><span class="acts"><button data-act="t-move" data-id="${x.id}">Ko'chirish</button><button class="del" data-act="t-cancel" data-id="${x.id}">Bekor</button></span></div></div></div>`}
+  if(up.length)h+=`<p class="note">${ic('bell','sm')}<span>Eslatma 24 soat va 2 soat oldin Telegramga keladi.</span></p>`;
+  if(past.length)h+=`<div class="sect">Oldingi navbatlar</div><div class="past">${past.map(x=>{const b=barberOf(x.barberId),s=svcOf(b,x.serviceId);return `<div class="row-c"><span class="grow"><strong>${esc(s.name)}</strong><small>${esc(b.name)}, ${dayShort(x.date)}${x.status==='CANCELLED'?', bekor qilingan':''}</small></span>${x.status==='COMPLETED'?`<button class="mini" data-act="t-rebook" data-id="${x.id}">Avvalgidek</button>`:''}</div>`}).join('')}</div>`;
+  return h+'</section>';
+}
+
+/* ---------- render ---------- */
+function renderTabs(){
+  const t=S.role==='barber'?[['plan','calendar','Reja'],['clients','users','Mijozlar'],['settings','sliders','Sozlamalar']]:[['barbers','search','Sartaroshlar'],['tickets','ticket','Navbatlarim']];
+  const cur=S.role==='barber'?S.bTab:S.cTab;
+  $('#tabs').innerHTML=t.map(([k,i,l])=>`<button data-act="${S.role==='barber'?'btab':'ctab'}" data-t="${k}" ${k===cur?'aria-current="page"':''}>${ic(i)}<span>${l}</span></button>`).join('');
+}
+function renderDock(){
+  const d=$('#dock');let h='';
+  if(S.role==='barber'&&S.bTab==='plan'){h=`<button class="fab alt" data-act="walk">${ic('walk')}Hozir keldi</button><button class="fab main" data-act="add">${ic('plus')}Navbat</button>`;d.className=''}
+  else{h=dockClient();d.className=h?'cta-dock':''}
+  d.innerHTML=h;
+}
+function render(keepScroll){
+  document.querySelectorAll('.top .seg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.r===S.role)));
+  const v=$('#view'),y=v.scrollTop;
+  let h;
+  if(S.role==='barber')h=S.bTab==='plan'?planView(MY()):S.bTab==='clients'?clientsView(MY()):settingsView(MY());
+  else h=S.cTab==='tickets'?ticketsView():(S.profile?profileView():barberListView());
+  v.innerHTML=h;renderTabs();renderDock();
+  if(keepScroll)v.scrollTop=y;
+}
+function scrollNow(){
+  const tl=$('#tl');if(!tl||S.date!==TODAY)return;
+  const st=+tl.dataset.start;$('#view').scrollTo({top:Math.max(0,tl.offsetTop+(nowMin()-st)*PX-230),behavior:'auto'});
+}
+function go(fn,{top}={}){fn();render();const v=$('#view');if(top)v.scrollTop=0;}
+
+/* ---------- barber: add / walk-in sheet ---------- */
+function openAdd(opt={}){
+  const b=MY(),walk=opt.mode==='walk';
+  S.Q={mode:walk?'walk':'add',phone:opt.phone||'',name:opt.name||'',svcId:opt.svcId||b.services[0].id,date:opt.date||(S.date<TODAY?TODAY:S.date),time:opt.time??null,via:walk?'walk':'call',cust:null};
+  openSheet(`<h2>${walk?'Hozir keldi':'Yangi navbat'}</h2>
+  <label class="fld"><span>Telefon${walk?' (ixtiyoriy)':''}</span><input id="q-phone" type="tel" inputmode="tel" autocomplete="off" placeholder="+998 90 123 45 67" data-in="q-phone" value="${esc(S.Q.phone)}"></label>
+  <div class="hint" id="q-hint"></div>
+  <label class="fld"><span>Ism${walk?' (ixtiyoriy)':''}</span><input id="q-name" autocomplete="off" placeholder="Mijoz ismi" data-in="q-name" value="${esc(S.Q.name)}"></label>
+  <fieldset><legend>Xizmat</legend><div class="chips" id="q-svc"></div></fieldset>
+  ${walk?'<div id="q-walk"></div>':`<fieldset><legend>Kun</legend><div id="q-days"></div></fieldset>
+  <fieldset><legend>Vaqt</legend><div class="times" id="q-times"></div><label class="inl">Boshqa vaqt<input type="time" step="300" id="q-time" data-in="q-time"></label></fieldset>
+  <fieldset><legend>Qanday bog'landi</legend><div class="seg3" id="q-via"></div></fieldset>`}
+  <p class="err" id="q-err" role="alert"></p>
+  <button class="cta center" data-act="q-save">${walk?"Navbatga qo'yish":'Navbatni saqlash'}</button>`);
+  updQ();if(opt.phone)phoneLookup();
+}
+function updQ(){
+  const b=MY(),Q=S.Q;if(!Q)return;
+  const svc=svcOf(b,Q.svcId);
+  $('#q-svc').innerHTML=b.services.map(s=>`<button class="chip" data-act="q-svc" data-id="${s.id}" aria-pressed="${s.id===Q.svcId}">${esc(s.name)} <small class="num">${s.dur} daq</small></button>`).join('');
+  if(Q.mode==='walk'){
+    const t=Q.date===TODAY?nearestFree(b,TODAY,svc.dur,nowMin(),5):null;Q.time=t;
+    $('#q-walk').innerHTML=t==null?`<div class="empty" style="margin-top:0"><strong>Bugun bo'sh vaqt qolmadi</strong>Boshqa kunga navbat qo'shing.</div>`:`<div class="sum"><div class="r"><span>Eng yaqin bo'sh vaqt</span><b class="num">${hm(t)}</b></div><div class="r"><span>Kutish</span><b>${t-nowMin()<=0?'Hoziroq':durLabel(t-nowMin())}</b></div></div>`;
+    return;
+  }
+  $('#q-days').innerHTML=dayStrip(Q.date,'q-day',b,true);
+  const sl=slotsFor(b,Q.date,svc);
+  $('#q-times').innerHTML=sl.length?sl.map(t=>`<button class="chip num" data-act="q-time" data-t="${t}" aria-pressed="${Q.time===t}">${hm(t)}</button>`).join(''):`<div class="muted" style="grid-column:1/-1">Bu kunda bo'sh vaqt yo'q. Boshqa kun yoki vaqt tanlang.</div>`;
+  $('#q-via').innerHTML=[['call',"Qo'ng'iroq"],['chat','Yozdi'],['walk','Keldi']].map(([k,l])=>`<button class="chip" data-act="q-via" data-v="${k}" aria-pressed="${Q.via===k}">${l}</button>`).join('');
+  const ti=$('#q-time');if(ti&&Q.time!=null&&document.activeElement!==ti)ti.value=hm(Q.time);
+}
+function phoneLookup(){
+  const b=MY(),Q=S.Q,hint=$('#q-hint');
+  const c=findCust(b.id,Q.phone);Q.cust=c;
+  if(!c){hint.innerHTML='';return}
+  const last=DB.bookings.filter(x=>x.customerId===c.id&&x.status==='COMPLETED').sort((a,z)=>z.date<a.date?-1:1)[0];
+  hint.innerHTML=`<span><strong>${esc(c.name)}</strong>, ${c.visits} tashrif${c.style?`. ${esc(c.style)}`:''}</span>${last?`<button class="mini" data-act="q-repeat" data-s="${last.serviceId}">Avvalgidek: ${esc(svcOf(b,last.serviceId).name)}</button>`:''}`;
+  const n=$('#q-name');if(!n.value.trim()){n.value=c.name;Q.name=c.name}
+}
+function saveQ(){
+  const b=MY(),Q=S.Q,err=$('#q-err'),svc=svcOf(b,Q.svcId);
+  const name=Q.name.trim(),walk=Q.mode==='walk';
+  if(!walk&&!name){err.textContent='Mijoz ismini kiriting.';$('#q-name').focus();return}
+  if(!walk&&Q.via!=='walk'&&!validPhone(Q.phone)){err.textContent="Telefon raqamini to'liq kiriting, masalan +998 90 123 45 67.";$('#q-phone').focus();return}
+  if(Q.phone&&!validPhone(Q.phone)){err.textContent="Telefon raqami noto'g'ri. 9 ta raqam kerak.";return}
+  if(Q.time==null){err.textContent=walk?"Bugun bo'sh vaqt qolmadi.":'Vaqtni tanlang yoki boshqa vaqt kiriting.';return}
+  const cu=getCust(b.id,name||'Ismsiz mijoz',Q.phone,null);
+  const r=createBooking({barberId:b.id,customerId:cu.id,serviceId:svc.id,date:Q.date,start:Q.time,via:walk?'walk':Q.via});
+  if(r.error){
+    const alt=nearestFree(b,Q.date,svc.dur,Q.time,STEP);
+    err.innerHTML=esc(conflictText(r.error,b,Q.date))+(alt!=null?` Eng yaqin bo'sh vaqt: <button class="mini" data-act="q-time" data-t="${alt}">${hm(alt)} ni tanlash</button>`:'');
+    return;
+  }
+  if(!cu.visits&&!cu.last&&cu.name==='Ismsiz mijoz'){}
+  S.date=Q.date;closeSheet();toast(`${hm(r.booking.start)} ga qo'shildi: ${cu.name}`);render();
+}
+
+/* ---------- barber: booking sheet ---------- */
+function openBk(id){
+  const x=DB.bookings.find(k=>k.id===id),b=barberOf(x.barberId),c=custOf(x.customerId),s=svcOf(b,x.serviceId);
+  const st={WAITING:'Kutilmoqda',IN_PROGRESS:'Jarayonda',COMPLETED:'Tugadi',NO_SHOW:'Kelmadi',CANCELLED:'Bekor'}[x.status];
+  let acts='';
+  if(x.status==='WAITING')acts=`<button class="cta center" data-act="bk-status" data-id="${x.id}" data-s="IN_PROGRESS">Boshlash</button><button class="cta ghost center" data-act="bk-status" data-id="${x.id}" data-s="NO_SHOW">Kelmadi</button><button class="cta ghost center" style="color:var(--red)" data-act="bk-status" data-id="${x.id}" data-s="CANCELLED">Navbatni bekor qilish</button>`;
+  else if(x.status==='IN_PROGRESS')acts=`<button class="cta center" data-act="bk-status" data-id="${x.id}" data-s="COMPLETED">Tugatdim</button>`;
+  else if(x.status==='NO_SHOW')acts=`<button class="cta ghost center" data-act="bk-status" data-id="${x.id}" data-s="WAITING">Navbatni qaytarish</button>`;
+  openSheet(`<h2>${esc(c.name)}</h2><div class="sum"><div class="r"><span>Vaqt</span><b class="num">${dayName(x.date)}, ${hm(x.start)}–${hm(x.end)}</b></div><div class="r"><span>Xizmat</span><b>${esc(s.name)}</b></div><div class="r"><span>Narx</span><b class="num">${money(x.price)}</b></div><div class="r"><span>Holat</span><b>${st}</b></div><div class="r"><span>Qanday yozilgan</span><b>${VIA[x.via]}</b></div><div class="r"><span>Eslatma</span><b>${c.telegram?'Telegram':b.sms&&c.phone?'SMS':"Yo'q"}</b></div>${c.notes?`<div class="r"><span>Izoh</span><b>${esc(c.notes)}</b></div>`:''}</div>
+  <div class="stack">${c.phone?`<a class="cta ghost center" style="text-decoration:none" href="tel:+${digits(c.phone)}">${ic('phone','sm')}Qo'ng'iroq qilish</a>`:''}${acts}</div>`);
+}
+function openCust(id){
+  const c=custOf(id),b=MY();
+  const hist=DB.bookings.filter(x=>x.customerId===id&&x.status==='COMPLETED').sort((a,z)=>z.date<a.date?-1:1).slice(0,4);
+  openSheet(`<h2>${esc(c.name)}</h2><div class="sum"><div class="r"><span>Telefon</span><b class="num">${esc(c.phone||'yo\'q')}</b></div><div class="r"><span>Tashriflar</span><b>${c.visits} ta</b></div><div class="r"><span>Oxirgi tashrif</span><b>${ago(c.last)}</b></div><div class="r"><span>Eslatma kanali</span><b>${c.telegram?'Telegram':'SMS'}</b></div></div>
+  <label class="fld"><span>Soch turi</span><input id="cu-style" value="${esc(c.style)}" placeholder="Masalan: Fade 2"></label>
+  <label class="fld"><span>Izoh</span><textarea id="cu-notes" placeholder="Mijoz haqida eslatma">${esc(c.notes)}</textarea></label>
+  ${hist.length?`<div class="grp">Oxirgi xizmatlar</div><div class="sum">${hist.map(x=>`<div class="r"><span>${dayShort(x.date)}</span><b>${esc(svcOf(b,x.serviceId).name)}</b></div>`).join('')}</div>`:''}
+  <div class="stack"><button class="cta center" data-act="cust-save" data-id="${id}">Saqlash</button><button class="cta ghost center" data-act="cust-add" data-id="${id}">${ic('plus','sm')}Navbat qo'shish</button></div>`);
+}
+function openOff(){
+  openSheet(`<h2>Tanaffus yoki band vaqt</h2><p class="muted" style="margin-bottom:12px">${dayName(S.date)}, ${dayShort(S.date)}</p>
+  <div style="display:flex;gap:10px"><label class="fld" style="flex:1"><span>Dan</span><input id="of-a" type="time" step="300" value="13:00"></label><label class="fld" style="flex:1"><span>Gacha</span><input id="of-z" type="time" step="300" value="14:00"></label></div>
+  <label class="fld"><span>Sabab (ixtiyoriy)</span><input id="of-r" placeholder="Masalan: tushlik"></label><p class="err" id="of-err" role="alert"></p><button class="cta center" data-act="off-save">Saqlash</button>`);
+}
+
+/* ---------- client: confirm ---------- */
+function openConfirm(){
+  const cb=S.cb,b=barberOf(S.profile),s=svcOf(b,cb.svcId);
+  openSheet(`<h2>${cb.moveId?"Ko'chirishni tasdiqlang":'Navbatni tasdiqlang'}</h2><div class="sum"><div class="r"><span>Sartarosh</span><b>${esc(b.name)}</b></div><div class="r"><span>Xizmat</span><b>${esc(s.name)}</b></div><div class="r"><span>Vaqt</span><b class="num">${dayName(cb.date)}, ${hm(cb.slot)}–${hm(cb.slot+s.dur)}</b></div><div class="r"><span>Narx</span><b class="num">${money(s.price)}</b></div><div class="r"><span>Ism</span><b>${esc(DB.me.name)}</b></div></div>
+  <p class="note">${ic('bell','sm')}<span>Navbat avtomatik tasdiqlanadi. Eslatma 24 soat va 2 soat oldin Telegramga keladi.</span></p><p class="err" id="c-err" role="alert"></p><button class="cta center" data-act="c-book">${cb.moveId?"Ko'chirish":'Navbat olish'}</button>`);
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-act]');if(!t)return;
+  const a=t.dataset.act,D=t.dataset;
+  switch(a){
+   case 'close':closeSheet();break;
+   case 'role':S.role=D.r;S.profile=null;S.cb=null;render();$('#view').scrollTop=0;if(S.role==='barber'&&S.bTab==='plan')scrollNow();break;
+   case 'btab':S.bTab=D.t;closeSheet();render();$('#view').scrollTop=0;if(D.t==='plan')scrollNow();break;
+   case 'ctab':S.cTab=D.t;S.profile=null;S.cb=null;render();$('#view').scrollTop=0;break;
+   case 'day':S.date=D.d;render(true);if(D.d===TODAY)scrollNow();else $('#view').scrollTop=0;break;
+   case 'add':openAdd();break;
+   case 'add-at':openAdd({time:+D.t});break;
+   case 'walk':openAdd({mode:'walk',date:TODAY});break;
+   case 'open-bk':openBk(D.id);break;
+   case 'bk-status':closeSheet();setStatus(D.id,D.s);render(true);break;
+   case 'q-svc':S.Q.svcId=D.id;{const b=MY(),s=svcOf(b,D.id);if(S.Q.time!=null&&S.Q.mode==='add'&&!slotsFor(b,S.Q.date,s).includes(S.Q.time)){}}updQ();break;
+   case 'q-day':S.Q.date=D.d;S.Q.time=null;$('#q-time').value='';updQ();break;
+   case 'q-time':S.Q.time=+D.t;$('#q-err').textContent='';$('#q-time').value=hm(S.Q.time);updQ();break;
+   case 'q-via':S.Q.via=D.v;updQ();break;
+   case 'q-repeat':S.Q.svcId=D.s;updQ();break;
+   case 'q-save':saveQ();break;
+   case 'open-cust':openCust(D.id);break;
+   case 'cust-save':{const c=custOf(D.id);c.style=$('#cu-style').value.trim();c.notes=$('#cu-notes').value.trim();closeSheet();toast('Mijoz kartasi saqlandi');render(true);break}
+   case 'cust-add':{const c=custOf(D.id);closeSheet();S.bTab='plan';render();openAdd({phone:c.phone,name:c.name});break}
+   case 'toggle-day':{const b=MY(),wd=+D.wd;b.hours[wd]=b.hours[wd]?null:std.map(x=>x.slice());render(true);break}
+   case 'toggle-sms':MY().sms=!MY().sms;render(true);break;
+   case 'off-open':openOff();break;
+   case 'off-save':{
+     const b=MY(),a=parseHM($('#of-a').value),z=parseHM($('#of-z').value),er=$('#of-err');
+     if(!(z>a)){er.textContent="Tugash vaqti boshlanishidan keyin bo'lishi kerak.";break}
+     const hit=bookingsOn(b.id,S.date).find(x=>isActive(x)&&x.start<z&&a<x.end);
+     if(hit){er.textContent=`Bu vaqtda navbat bor: ${hm(hit.start)}, ${custOf(hit.customerId).name}. Avval uni ko'chiring yoki bekor qiling.`;break}
+     b.timeOff.push({id:uid(),date:S.date,start:a,end:z,reason:$('#of-r').value.trim()});closeSheet();toast("Band vaqt qo'shildi");render(true);break}
+   case 'off-del':{const b=MY();b.timeOff=b.timeOff.filter(t=>t.id!==D.id);render(true);break}
+   case 'open-barber':S.profile=D.id;{const b=barberOf(D.id);S.cb={barberId:D.id,svcId:b.services[0].id,date:TODAY,slot:null,moveId:null}}render();$('#view').scrollTop=0;break;
+   case 'back':{const mv=S.cb&&S.cb.moveId;S.profile=null;S.cb=null;if(mv)S.cTab='tickets';render();$('#view').scrollTop=0;break}
+   case 'c-svc':S.cb.svcId=D.id;S.cb.slot=null;render(true);break;
+   case 'c-repeat':S.cb.svcId=D.s;S.cb.slot=null;render(true);break;
+   case 'c-day':S.cb.date=D.d;S.cb.slot=null;render(true);break;
+   case 'c-slot':S.cb.slot=+D.t;render(true);break;
+   case 'c-confirm':openConfirm();break;
+   case 'c-book':{
+     const cb=S.cb,b=barberOf(S.profile),cu=getCust(b.id,DB.me.name,DB.me.phone,DB.me.id);
+     if(cb.moveId){const old=DB.bookings.find(x=>x.id===cb.moveId);old.status='CANCELLED'}
+     const r=createBooking({barberId:b.id,customerId:cu.id,serviceId:cb.svcId,date:cb.date,start:cb.slot,via:'online'});
+     if(r.error){if(cb.moveId)DB.bookings.find(x=>x.id===cb.moveId).status='WAITING';$('#c-err').textContent='Bu vaqtni boshqa mijoz band qildi. Boshqa vaqtni tanlang.';cb.slot=null;setTimeout(()=>{closeSheet();render(true)},1400);break}
+     const mv=cb.moveId;closeSheet();S.profile=null;S.cb=null;S.cTab='tickets';toast(mv?"Navbat ko'chirildi":'Navbat olindi. Talon tayyor.');render();$('#view').scrollTop=0;break}
+   case 't-cancel':{const x=DB.bookings.find(k=>k.id===D.id),b=barberOf(x.barberId);
+     openSheet(`<h2>Navbatni bekor qilasizmi?</h2><div class="sum"><div class="r"><span>Sartarosh</span><b>${esc(b.name)}</b></div><div class="r"><span>Vaqt</span><b class="num">${dayName(x.date)}, ${hm(x.start)}</b></div></div><div class="stack"><button class="cta danger center" data-act="t-cancel-yes" data-id="${x.id}">Bekor qilish</button><button class="cta ghost center" data-act="close">Qoldirish</button></div>`);break}
+   case 't-cancel-yes':closeSheet();setStatus(D.id,'CANCELLED');render(true);break;
+   case 't-move':{const x=DB.bookings.find(k=>k.id===D.id);S.profile=x.barberId;S.cb={barberId:x.barberId,svcId:x.serviceId,date:x.date<TODAY?TODAY:x.date,slot:null,moveId:x.id};S.cTab='barbers';render();$('#view').scrollTop=0;break}
+   case 't-rebook':{const x=DB.bookings.find(k=>k.id===D.id);S.profile=x.barberId;S.cb={barberId:x.barberId,svcId:x.serviceId,date:TODAY,slot:null,moveId:null};S.cTab='barbers';render();$('#view').scrollTop=0;break}
+  }
+});
+document.addEventListener('input',e=>{
+  const t=e.target.closest('[data-in]');if(!t)return;
+  const k=t.dataset.in;
+  if(k==='bq'){S.bq=t.value;$('#blist').innerHTML=barberCards(S.bq)}
+  else if(k==='cq'){S.cq=t.value;$('#clist').innerHTML=clientRows(MY(),S.cq)}
+  else if(k==='q-phone'){S.Q.phone=t.value;phoneLookup()}
+  else if(k==='q-name'){S.Q.name=t.value}
+  else if(k==='q-time'){if(t.value){S.Q.time=parseHM(t.value);$('#q-err').textContent='';updQ()}}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#sheets').classList.contains('open'))closeSheet()});
+setInterval(()=>{if(S.role==='barber'&&S.bTab==='plan'&&!$('#sheets').classList.contains('open'))render(true)},30000);
+
+render();
+window.__navbat={S,DB,nowMin,TODAY};
+})();
+</script>
+</body>
+</html>

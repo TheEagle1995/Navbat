@@ -1,0 +1,127 @@
+# Navbat API
+
+Booking backend for barbers and their clients: online booking, manual entry (phone call, chat, walk-in),
+daily plan, customer cards and Telegram/SMS reminders. Prototype UI: `index.html` (open it in a browser).
+Full product spec: `SPEC.md`.
+
+## Stack
+NestJS 10 (modular monolith), Prisma 6, PostgreSQL 16, Redis + BullMQ, Telegram Mini App auth.
+
+## Run locally
+
+```bash
+cp .env.example .env            # fill TELEGRAM_BOT_TOKEN, set a real JWT_SECRET
+npm ci
+docker compose up -d postgres redis
+
+# One-time: create the initial migration from schema.prisma, then add the overlap constraint
+npx prisma migrate dev --name init
+npm run db:overlap              # idempotent; safe to re-run
+npm run db:seed                 # demo barbers + client
+
+npm run start:dev               # API   -> http://localhost:3000  (Swagger: /docs)
+npm run build && npm run worker # reminders/notifications worker (separate process)
+```
+
+Everything in one go (api, worker, postgres, redis): `docker compose up --build`
+(requires the `prisma/migrations` folder created by `migrate dev` above).
+
+Dev login without Telegram (`AUTH_DEV_ENABLED=true`, refused in production):
+`POST /api/v1/auth/dev {"phone":"+998901112233","name":"Jasur"}` returns a JWT.
+
+## How the important parts work
+
+**No double booking.** `prisma/sql/booking_no_overlap.sql` adds a Postgres `EXCLUDE USING gist`
+constraint on `(barberId, tstzrange(startsAt, endsAt))` for non-cancelled bookings. Application checks
+only produce friendly errors; the database is the final guard, so concurrent requests are safe
+(verified: 20 parallel inserts for one slot, exactly one succeeds). Violations become `409 SLOT_TAKEN`.
+
+**Slots.** `src/availability/slots.ts` is pure and unit-tested. Working hours minus time off and bookings
+gives free ranges; start times sit on the barber's step grid (default 15 min) and need
+`duration + buffer` of free time. Everything is computed in Asia/Tashkent (UTC+5, no DST) and stored as UTC.
+
+**Phone verification and claiming.** A phone number counts as verified only when the user shares their own
+Telegram contact with the bot (`/telegram/webhook`). Verification links every unclaimed `Customer` row with
+that number, so a customer a barber entered by hand keeps their history once they join. Online booking
+requires a verified phone (`403 PHONE_REQUIRED`).
+
+**Reminders.** Creating a booking enqueues a confirmation and 24h/2h reminders (BullMQ delayed jobs,
+`jobId` = notification row id, retries with exponential backoff). Channel: Telegram if the customer has it,
+else SMS (Eskiz) when the barber allows it. Cancel/reschedule removes pending jobs. The worker re-checks the
+booking before sending, so a stale reminder is skipped, not sent.
+
+## API (prefix `/api/v1`, Bearer JWT unless public)
+
+| | |
+|---|---|
+| `POST /auth/telegram` | Mini App initData to JWT (public) |
+| `GET /barbers`, `GET /barbers/:id`, `GET /barbers/:id/slots?date&serviceId` | public catalogue and free slots |
+| `POST /bookings`, `GET /bookings/me`, `POST /bookings/:id/reschedule`, `POST /bookings/:id/cancel` | client |
+| `POST /barbers/register` | become a barber (returns a fresh token) |
+| `GET /me/barber/bookings?date=` | daily plan with summary |
+| `POST /me/barber/bookings` | manual entry (`source`: MANUAL or WALK_IN) |
+| `POST /me/barber/walk-in` | put the client in the nearest free gap |
+| `PATCH /bookings/:id/status` | CONFIRMED to IN_PROGRESS to COMPLETED, NO_SHOW, CANCELLED |
+| `PUT /me/barber/working-hours`, `POST/DELETE /me/barber/time-off`, `/me/barber/services` | settings |
+| `GET/PATCH /me/barber/customers` | customer cards (style, notes) |
+
+## Tests
+`npm test` (slot algorithm, initData verification), `npm run typecheck`.
+
+## Not built yet (see SPEC roadmap)
+Reviews and ratings endpoints, portfolio uploads, shop owner role (multi-barber reports), payments,
+the Telegram Mini App frontend. Changing working hours does not yet warn about existing bookings that
+fall outside the new hours.
+
+## Telegram Mini App (web/)
+
+React 18 + Vite + TanStack Query frontend, talks to the API above.
+
+```bash
+cd web
+cp .env.example .env        # VITE_API_URL, VITE_BOT_USERNAME, VITE_DEV_LOGIN
+npm install
+npm run dev                 # http://localhost:5173, /api/v1 proxied to :3000
+npm run build               # dist/ — host over HTTPS and set it as the bot's Mini App URL
+```
+
+Telegram tashqarisida sinash uchun: web `.env` da `VITE_DEV_LOGIN=true`, API `.env` da `AUTH_DEV_ENABLED=true`
+(faqat development!). Sartarosh rejimida: kunlik reja, "Hozir keldi", qo'lda navbat (qo'ng'iroq/yozdi/keldi),
+mijoz kartalari, ish vaqti, tanaffus, xizmatlar. Mijoz rejimida: sartarosh tanlash, bo'sh vaqt, navbatlarim.
+
+## Kutish ro'yxati (waitlist)
+
+Mijoz to'la kunga `POST /api/v1/waitlist` bilan yoziladi (vaqt oralig'i: istalgan, ertalab, kunduzi, kechqurun).
+Navbat bekor qilinsa, ko'chirilsa, "kelmadi" belgilansa, band vaqt o'chirilsa yoki ish vaqti o'zgarsa API
+`waitlist-check` vazifasini navbatga qo'yadi (bir kun uchun bitta, 5 soniya kechikish bilan). Worker shu kunning bo'sh
+vaqtlarini hisoblab, oralig'iga mos keladigan har bir mijozga Telegramda "Navbat olish" tugmali xabar yuboradi
+(`MINI_APP_URL?barber=&date=&service=`). Birinchi yozilgan oladi, poygani `booking_no_overlap` hal qiladi.
+Bir mijozga bitta yozuv bo'yicha 30 daqiqada bir martadan ko'p xabar bormaydi; mijoz o'sha kunga yozilsa yozuv yopiladi.
+
+Sxemaga `WaitlistEntry` modeli qo'shilgan: `npx prisma migrate dev --name waitlist` ni ishga tushiring.
+
+## Sartaroshxona (jamoa) rejimi
+
+Egasi alohida rol emas: `Shop.ownerId` bo'lgan sartarosh egasi hisoblanadi, shuning uchun token qayta chiqarilmaydi.
+`/api/v1/me/shop`: `GET` (yo'q bo'lsa `null`), `POST` yaratish, `PATCH`, `POST invite` (kodni almashtirish),
+`POST join {code}`, `POST leave`, `DELETE barbers/:id`, `GET day?date=` (har bir usta: navbatlar, tushum, qolgan bo'sh vaqt),
+`GET stats?from=&to=` (≤ 92 kun; tushum faqat COMPLETED dan, kelmaganlar ulushi, online ulushi, yangi mijozlar).
+Taklif havolasi: `MINI_APP_URL?join=KOD`. Usta chiqarilsa yoki o'zi chiqsa, mijozlari va navbatlari o'zida qoladi.
+
+Sxemaga `Shop.inviteCode` qo'shilgan: `npx prisma migrate dev --name shop_invite`.
+
+## Android ilova (APK)
+
+`web/` Capacitor bilan Android ilovaga o'raladi (`web/android`, appId `uz.navbat.app`, ikonka va ochilish ekrani vektor).
+
+- **GitHub Actions (eng oson):** repo'ni GitHub'ga yuklang → Actions → "Android APK" → Run workflow.
+  `demo` serversiz, namunaviy ma'lumotlar bilan ishlaydi; `api` uchun repo Variables'da `API_URL=https://.../api/v1` qo'ying.
+  Tayyor `app-debug.apk` Artifacts bo'limidan yuklab olinadi.
+- **O'z kompyuteringizda** (Android Studio / Android SDK, JDK 21 kerak):
+  ```bash
+  cd web && npm ci && npm run apk:demo
+  # natija: web/android/app/build/outputs/apk/debug/app-debug.apk
+  ```
+
+Demo rejim (`VITE_DEMO=true`, `.env.demo`): kirish ekranida Mijoz / Sartaroshxona egasi / Usta tanlanadi,
+hamma API chaqiruvlari ilova ichidagi `src/demo.ts` ga boradi, holat telefonda saqlanadi, "Demo ma'lumotlarni qayta tiklash" bilan boshidan boshlanadi.

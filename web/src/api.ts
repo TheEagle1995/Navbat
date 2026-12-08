@@ -1,0 +1,290 @@
+const BASE = (import.meta.env.VITE_API_URL as string | undefined) || '/api/v1';
+/** Test builds (VITE_DEMO=true) answer every call from an in-app demo backend, no server needed. */
+export const DEMO = import.meta.env.VITE_DEMO === 'true';
+
+export type Role = 'CLIENT' | 'BARBER' | 'OWNER' | 'ADMIN';
+export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW';
+export type BookingSource = 'ONLINE' | 'MANUAL' | 'WALK_IN';
+
+export interface SessionUser {
+  id: string;
+  name: string;
+  role: Role;
+  phone: string | null;
+  phoneVerified: boolean;
+}
+export interface AuthResult {
+  token: string;
+  user: SessionUser;
+}
+export interface Me extends SessionUser {
+  barberId: string | null;
+}
+export interface Shop {
+  name: string;
+  city?: string;
+  address?: string | null;
+}
+export interface BarberListItem {
+  id: string;
+  displayName: string;
+  bio: string | null;
+  avatarUrl: string | null;
+  ratingAvg: string | number | null;
+  ratingCount: number;
+  shop: Shop | null;
+  minPriceUzs: number | null;
+}
+export interface ServiceDto {
+  id: string;
+  name: string;
+  durationMin: number;
+  priceUzs: number;
+}
+export interface HoursRow {
+  weekday: number;
+  startMin: number;
+  endMin: number;
+}
+export interface BarberPublic extends Omit<BarberListItem, 'minPriceUzs'> {
+  services: ServiceDto[];
+  hours: HoursRow[];
+}
+export interface SlotsResponse {
+  date: string;
+  durationMin: number;
+  stepMin: number;
+  slots: { startMin: number; startsAt: string }[];
+}
+export interface BookingView {
+  id: string;
+  code: string;
+  startsAt: string;
+  endsAt: string;
+  status: BookingStatus;
+  source: BookingSource;
+  priceUzs: number;
+  notes: string | null;
+  service: { id: string; name: string; durationMin: number };
+  customer: { id: string; name: string; phone: string | null };
+  barber: { id: string; displayName: string; shop: { name: string; address: string | null } | null };
+  myRating?: number | null;
+}
+export interface DayPlan {
+  date: string;
+  bookings: BookingView[];
+  summary: { count: number; incomeUzs: number; waiting?: number };
+}
+export interface TimeOffRow {
+  id: string;
+  startsAt: string;
+  endsAt: string;
+  reason: string | null;
+}
+export interface BarberSelf {
+  id: string;
+  displayName: string;
+  bio: string | null;
+  smsFallback: boolean;
+  slotStepMin: number;
+  bufferMin: number;
+  services: ServiceDto[];
+  hours: HoursRow[];
+  timeOff: TimeOffRow[];
+}
+export interface CustomerRow {
+  id: string;
+  name: string;
+  phone: string | null;
+  notes: string | null;
+  preferredStyle: string | null;
+  visitsCount: number;
+  noShowCount: number;
+  lastVisitAt: string | null;
+  reminderChannel: 'TELEGRAM' | 'SMS' | null;
+}
+export interface CustomerDetail extends CustomerRow {
+  history: { id: string; startsAt: string; service: string; serviceId: string }[];
+}
+
+export interface WaitlistEntryView {
+  id: string;
+  date: string;
+  fromMin: number;
+  toMin: number;
+  notifiedAt: string | null;
+  barber: { id: string; displayName: string };
+  service: { id: string; name: string; durationMin: number };
+}
+
+export interface ShopView {
+  id: string;
+  name: string;
+  city: string;
+  address: string | null;
+  role: 'owner' | 'member';
+  inviteCode: string | null;
+  barbers: {
+    id: string;
+    displayName: string;
+    isMe: boolean;
+    isOwner: boolean;
+    active: boolean;
+    servicesCount: number;
+    ratingAvg: string | number | null;
+    ratingCount: number;
+  }[];
+}
+export interface ShopDay {
+  date: string;
+  totals: { count: number; incomeUzs: number; freeMin: number };
+  barbers: {
+    barber: { id: string; displayName: string };
+    working: { start: number; end: number }[];
+    freeMin: number;
+    summary: { count: number; done: number; noShow: number; incomeUzs: number };
+    bookings: { id: string; startMin: number; endMin: number; status: BookingStatus; source: BookingSource; customer: string; service: string }[];
+  }[];
+}
+export interface ShopStats {
+  from: string;
+  to: string;
+  totals: { completed: number; incomeUzs: number; noShow: number; cancelled: number; booked: number; newCustomers: number; avgTicketUzs: number };
+  barbers: {
+    barber: { id: string; displayName: string; ratingAvg: string | number | null; ratingCount: number };
+    completed: number;
+    incomeUzs: number;
+    noShow: number;
+    cancelled: number;
+    booked: number;
+    onlineShare: number;
+    newCustomers: number;
+  }[];
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+    public code?: string,
+    public body?: Record<string, unknown>,
+  ) {
+    super(message);
+  }
+  get suggestedStartsAt(): string | null {
+    const s = this.body?.suggestedStartsAt;
+    return typeof s === 'string' ? s : null;
+  }
+}
+
+export const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : "Tarmoq xatosi. Qayta urinib ko'ring.");
+
+let token: string | null = null;
+export const setToken = (t: string | null) => {
+  token = t;
+};
+
+function toError(status: number, json: Record<string, unknown> | null): ApiError {
+  const m = json?.message;
+  const message = Array.isArray(m) ? m.join('. ') : typeof m === 'string' ? m : `Xato ${status}`;
+  return new ApiError(status, message, typeof json?.code === 'string' ? json.code : undefined, json ?? undefined);
+}
+
+async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (DEMO) {
+    const { demoRequest } = await import('./demo');
+    const r = await demoRequest(method, path, body, token);
+    if (r.status === 204) return undefined as T;
+    if (r.status >= 400) throw toError(r.status, r.json as Record<string, unknown>);
+    return r.json as T;
+  }
+  const res = await fetch(BASE + path, {
+    method,
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (res.status === 204) return undefined as T;
+  let json: Record<string, unknown> | null = null;
+  try {
+    json = (await res.json()) as Record<string, unknown>;
+  } catch {
+    /* empty body */
+  }
+  if (!res.ok) throw toError(res.status, json);
+  return json as T;
+}
+
+const qs = (o: Record<string, string | undefined>) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(o)) if (v) p.set(k, v);
+  const s = p.toString();
+  return s ? `?${s}` : '';
+};
+
+export const api = {
+  auth: {
+    telegram: (initData: string) => req<AuthResult>('POST', '/auth/telegram', { initData }),
+    dev: (b: { phone: string; name: string; role?: Role }) => req<AuthResult>('POST', '/auth/dev', b),
+  },
+  me: () => req<Me>('GET', '/me'),
+  barbers: {
+    list: (q?: string) => req<BarberListItem[]>('GET', `/barbers${qs({ q })}`),
+    get: (id: string) => req<BarberPublic>('GET', `/barbers/${id}`),
+    slots: (id: string, date: string, serviceId: string) =>
+      req<SlotsResponse>('GET', `/barbers/${id}/slots${qs({ date, serviceId })}`),
+    register: (b: { displayName: string; shopName?: string; city?: string; address?: string }) =>
+      req<AuthResult>('POST', '/barbers/register', b),
+  },
+  bookings: {
+    create: (b: { barberId: string; serviceId: string; startsAt: string }) => req<BookingView>('POST', '/bookings', b),
+    mine: () => req<BookingView[]>('GET', '/bookings/me'),
+    review: (id: string, b: { rating: number; comment?: string }) => req<BookingView>('POST', `/bookings/${id}/review`, b),
+    cancel: (id: string) => req<BookingView>('POST', `/bookings/${id}/cancel`),
+    reschedule: (id: string, startsAt: string) => req<BookingView>('POST', `/bookings/${id}/reschedule`, { startsAt }),
+    status: (id: string, status: BookingStatus) => req<BookingView>('PATCH', `/bookings/${id}/status`, { status }),
+  },
+  shop: {
+    mine: () => req<ShopView | null>('GET', '/me/shop'),
+    create: (b: { name: string; city?: string; address?: string }) => req<ShopView>('POST', '/me/shop', b),
+    update: (b: { name?: string; city?: string; address?: string }) => req<ShopView>('PATCH', '/me/shop', b),
+    rotateInvite: () => req<ShopView>('POST', '/me/shop/invite'),
+    join: (code: string) => req<ShopView>('POST', '/me/shop/join', { code }),
+    leave: () => req<void>('POST', '/me/shop/leave'),
+    removeBarber: (id: string) => req<void>('DELETE', `/me/shop/barbers/${id}`),
+    day: (date: string) => req<ShopDay>('GET', `/me/shop/day${qs({ date })}`),
+    stats: (from: string, to: string) => req<ShopStats>('GET', `/me/shop/stats${qs({ from, to })}`),
+  },
+  waitlist: {
+    join: (b: { barberId: string; serviceId: string; date: string; fromMin?: number; toMin?: number }) =>
+      req<WaitlistEntryView>('POST', '/waitlist', b),
+    mine: () => req<WaitlistEntryView[]>('GET', '/waitlist/me'),
+    leave: (id: string) => req<void>('DELETE', `/waitlist/${id}`),
+  },
+  barber: {
+    /** `as`: a team member's id, for the shop owner working their day. */
+    self: (as?: string) => req<BarberSelf>('GET', `/me/barber${qs({ barberId: as })}`),
+    update: (b: Partial<Pick<BarberSelf, 'displayName' | 'bio' | 'slotStepMin' | 'bufferMin' | 'smsFallback'>>) =>
+      req<BarberSelf>('PATCH', '/me/barber', b),
+    putHours: (days: { weekday: number; ranges: { startMin: number; endMin: number }[] }[]) =>
+      req<BarberSelf & { outsideHours: { id: string; startsAt: string; customer: string }[] }>('PUT', '/me/barber/working-hours', { days }),
+    addTimeOff: (b: { startsAt: string; endsAt: string; reason?: string }) => req<TimeOffRow>('POST', '/me/barber/time-off', b),
+    delTimeOff: (id: string) => req<void>('DELETE', `/me/barber/time-off/${id}`),
+    addService: (b: { name: string; durationMin: number; priceUzs: number }) => req<ServiceDto>('POST', '/me/barber/services', b),
+    delService: (id: string) => req<void>('DELETE', `/me/barber/services/${id}`),
+    day: (date: string, as?: string) => req<DayPlan>('GET', `/me/barber/bookings${qs({ date, barberId: as })}`),
+    addManual: (b: {
+      customerName: string;
+      phone?: string;
+      serviceId: string;
+      startsAt: string;
+      source: 'MANUAL' | 'WALK_IN';
+      notes?: string;
+    }, as?: string) => req<BookingView>('POST', `/me/barber/bookings${qs({ barberId: as })}`, b),
+    walkIn: (b: { serviceId: string; customerName?: string; phone?: string }, as?: string) =>
+      req<BookingView>('POST', `/me/barber/walk-in${qs({ barberId: as })}`, b),
+    customers: (q?: string, as?: string) => req<CustomerRow[]>('GET', `/me/barber/customers${qs({ q, barberId: as })}`),
+    customer: (id: string, as?: string) => req<CustomerDetail>('GET', `/me/barber/customers/${id}${qs({ barberId: as })}`),
+    updateCustomer: (id: string, b: { notes?: string; preferredStyle?: string; name?: string }) =>
+      req<CustomerDetail>('PATCH', `/me/barber/customers/${id}`, b),
+  },
+};

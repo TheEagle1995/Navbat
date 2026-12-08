@@ -1,0 +1,285 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CLIENT
+  BARBER
+  OWNER
+  ADMIN
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum BookingSource {
+  ONLINE
+  MANUAL
+  WALK_IN
+}
+
+enum NotificationType {
+  CONFIRMATION
+  REMINDER_24H
+  REMINDER_2H
+  CANCELLATION
+  RESCHEDULED
+}
+
+enum WaitlistStatus {
+  ACTIVE
+  BOOKED
+  CANCELLED
+}
+
+enum NotificationChannel {
+  TELEGRAM
+  SMS
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+model User {
+  id         String   @id @default(uuid()) @db.Uuid
+  /// Set only after the user shares their own Telegram contact with the bot (verified).
+  phone           String?   @unique
+  phoneVerifiedAt DateTime? @db.Timestamptz(3)
+  name       String
+  telegramId BigInt?  @unique
+  role       Role     @default(CLIENT)
+  locale     String   @default("uz")
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  barber          Barber?
+  ownedShops      Shop[]
+  customerLinks   Customer[]
+  createdBookings Booking[]  @relation("BookingCreator")
+  reviews         Review[]
+  waitlist        WaitlistEntry[]
+}
+
+model Shop {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  city      String
+  address   String?
+  lat       Float?
+  lng       Float?
+  ownerId   String   @db.Uuid
+  /// Short code a barber enters (or opens as a link) to join this shop. Rotating it voids old links.
+  inviteCode String?  @unique @db.VarChar(12)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  owner   User     @relation(fields: [ownerId], references: [id])
+  barbers Barber[]
+
+  @@index([city])
+}
+
+model Barber {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @unique @db.Uuid
+  shopId      String?  @db.Uuid
+  displayName String
+  bio         String?
+  avatarUrl   String?
+  timezone    String   @default("Asia/Tashkent")
+  slotStepMin Int      @default(15)
+  bufferMin   Int      @default(0)
+  ratingAvg   Decimal? @db.Decimal(3, 2)
+  ratingCount Int      @default(0)
+  /// Send SMS reminders to customers who are not on Telegram.
+  smsFallback Boolean  @default(true)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  user       User            @relation(fields: [userId], references: [id])
+  shop       Shop?           @relation(fields: [shopId], references: [id])
+  services   Service[]
+  hours      WorkingHours[]
+  timeOffs   TimeOff[]
+  customers  Customer[]
+  bookings   Booking[]
+  portfolio  PortfolioItem[]
+  waitlist   WaitlistEntry[]
+
+  @@index([shopId])
+}
+
+model PortfolioItem {
+  id        String  @id @default(uuid()) @db.Uuid
+  barberId  String  @db.Uuid
+  beforeUrl String?
+  afterUrl  String
+  caption   String?
+  sortOrder Int     @default(0)
+
+  barber Barber @relation(fields: [barberId], references: [id], onDelete: Cascade)
+
+  @@index([barberId])
+}
+
+model Service {
+  id          String  @id @default(uuid()) @db.Uuid
+  barberId    String  @db.Uuid
+  name        String
+  durationMin Int
+  priceUzs    Int
+  active      Boolean @default(true)
+
+  barber   Barber          @relation(fields: [barberId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+  waitlist WaitlistEntry[]
+
+  @@index([barberId])
+}
+
+/// weekday: ISO 1 (Monday) .. 7 (Sunday). startMin/endMin: minutes from local midnight.
+/// Several rows per weekday model breaks (e.g. 09:00-13:00 and 14:00-19:00).
+model WorkingHours {
+  id       String @id @default(uuid()) @db.Uuid
+  barberId String @db.Uuid
+  weekday  Int
+  startMin Int
+  endMin   Int
+
+  barber Barber @relation(fields: [barberId], references: [id], onDelete: Cascade)
+
+  @@unique([barberId, weekday, startMin])
+}
+
+model TimeOff {
+  id       String   @id @default(uuid()) @db.Uuid
+  barberId String   @db.Uuid
+  startsAt DateTime @db.Timestamptz(3)
+  endsAt   DateTime @db.Timestamptz(3)
+  reason   String?
+
+  barber Barber @relation(fields: [barberId], references: [id], onDelete: Cascade)
+
+  @@index([barberId, startsAt])
+}
+
+/// A barber's own CRM record for a client. Exists even if the client never installed the app;
+/// userId is filled in once the client verifies their phone in the bot.
+model Customer {
+  id             String    @id @default(uuid()) @db.Uuid
+  barberId       String    @db.Uuid
+  userId         String?   @db.Uuid
+  name           String
+  /// Normalized +998XXXXXXXXX. Null for walk-ins who gave no phone.
+  phone          String?
+  notes          String?
+  preferredStyle String?
+  visitsCount    Int       @default(0)
+  lastVisitAt    DateTime? @db.Timestamptz(3)
+  claimedAt      DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+
+  barber        Barber         @relation(fields: [barberId], references: [id], onDelete: Cascade)
+  user          User?          @relation(fields: [userId], references: [id])
+  bookings      Booking[]
+  notifications Notification[]
+
+  @@unique([barberId, phone])
+  @@index([userId])
+}
+
+/// Overlap protection lives in the database: see migrations/booking_no_overlap.sql
+model Booking {
+  id          String        @id @default(uuid()) @db.Uuid
+  barberId    String        @db.Uuid
+  customerId  String        @db.Uuid
+  serviceId   String        @db.Uuid
+  createdById String?       @db.Uuid
+  startsAt    DateTime      @db.Timestamptz(3)
+  endsAt      DateTime      @db.Timestamptz(3)
+  status      BookingStatus @default(CONFIRMED)
+  source      BookingSource
+  priceUzs    Int
+  notes       String?
+  cancelledAt DateTime?     @db.Timestamptz(3)
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @db.Timestamptz(3)
+
+  barber        Barber         @relation(fields: [barberId], references: [id])
+  customer      Customer       @relation(fields: [customerId], references: [id])
+  service       Service        @relation(fields: [serviceId], references: [id])
+  createdBy     User?          @relation("BookingCreator", fields: [createdById], references: [id])
+  review        Review?
+  notifications Notification[]
+
+  @@index([barberId, startsAt])
+  @@index([customerId])
+}
+
+model Review {
+  id        String   @id @default(uuid()) @db.Uuid
+  bookingId String   @unique @db.Uuid
+  authorId  String   @db.Uuid
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  booking Booking @relation(fields: [bookingId], references: [id])
+  author  User    @relation(fields: [authorId], references: [id])
+}
+
+model Notification {
+  id           String              @id @default(uuid()) @db.Uuid
+  bookingId    String              @db.Uuid
+  customerId   String              @db.Uuid
+  type         NotificationType
+  channel      NotificationChannel
+  scheduledFor DateTime            @db.Timestamptz(3)
+  sentAt       DateTime?           @db.Timestamptz(3)
+  status       NotificationStatus  @default(PENDING)
+  error        String?
+
+  booking  Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id])
+
+  @@unique([bookingId, type, channel])
+  @@index([status, scheduledFor])
+}
+
+/// A client who wants a time with a barber on a day that is full. When a slot inside the
+/// window opens up, every matching entry is told on Telegram; the first to book gets it
+/// (the booking_no_overlap constraint settles races).
+model WaitlistEntry {
+  id         String         @id @default(uuid()) @db.Uuid
+  barberId   String         @db.Uuid
+  userId     String         @db.Uuid
+  serviceId  String         @db.Uuid
+  /// Local date in the barber's timezone, YYYY-MM-DD.
+  dateKey    String         @db.VarChar(10)
+  fromMin    Int            @default(0)
+  toMin      Int            @default(1440)
+  status     WaitlistStatus @default(ACTIVE)
+  notifiedAt DateTime?      @db.Timestamptz(3)
+  createdAt  DateTime       @default(now()) @db.Timestamptz(3)
+
+  barber  Barber  @relation(fields: [barberId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@index([barberId, dateKey, status])
+  @@index([userId, status])
+}
