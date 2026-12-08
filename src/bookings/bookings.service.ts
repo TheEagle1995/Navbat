@@ -285,12 +285,12 @@ export class BookingsService {
   /** Manual entry: phone call, chat message or a client at the door with a chosen time. */
   async createManual(userId: string, dto: CreateManualBookingDto, asBarberId?: string) {
     const barber = await this.barberFor(userId, asBarberId);
-    const phone = this.parsePhone(dto.phone, dto.source === 'MANUAL');
+    const phone = this.parsePhone(dto.phone, false);
     const service = await this.serviceOf(barber.id, dto.serviceId);
     const startsAt = new Date(dto.startsAt);
     if (dateKeyOf(startsAt) < dateKeyOf(new Date())) throw new BadRequestException("O'tgan kunga navbat qo'shib bo'lmaydi");
     await this.ensureFree(barber.id, startsAt, service.durationMin);
-    return this.createForBarber(barber, service, { name: dto.customerName, phone }, startsAt, dto.source, dto.notes, userId);
+    return this.createForBarber(barber, service, { name: dto.customerName?.trim() || '', phone }, startsAt, dto.source, dto.notes, userId);
   }
 
   /** "Hozir keldi": puts the client into the nearest free gap that fits the service. */
@@ -344,7 +344,7 @@ export class BookingsService {
       const booking = await this.prisma.$transaction(async (tx) => {
         const found = who.phone ? await tx.customer.findFirst({ where: { barberId: barber.id, phone: who.phone } }) : null;
         const customer =
-          found ?? (await tx.customer.create({ data: { barberId: barber.id, name: who.name.trim(), phone: who.phone } }));
+          found ?? (await tx.customer.create({ data: { barberId: barber.id, name: who.name.trim() || 'Ismsiz mijoz', phone: who.phone } }));
         return tx.booking.create({
           data: {
             barberId: barber.id,

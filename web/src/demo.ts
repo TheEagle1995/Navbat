@@ -528,7 +528,6 @@ function barberRoute(d: Db, u: User, method: string, path: string, q: URLSearchP
     const walk = path.endsWith('walk-in');
     const s = d.services.find((x) => x.id === body.serviceId && x.barberId === b.id && x.active) ?? fail(404, 'Xizmat topilmadi');
     const phone = normPhone(body.phone);
-    if (!walk && body.source === 'MANUAL' && !phone) fail(400, 'Telefon raqamini kiriting');
     let startsAt: string = body.startsAt;
     if (walk) {
       const k = dateKeyOf(new Date());

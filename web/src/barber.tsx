@@ -334,7 +334,7 @@ function AddSheet({
   const save = useMutation({
     mutationFn: () =>
       api.barber.addManual({
-        customerName: name.trim(),
+        customerName: name.trim() || undefined,
         phone: phone.trim() || undefined,
         serviceId: svcId,
         startsAt: localToIso(date, time!),
@@ -358,9 +358,7 @@ function AddSheet({
   const submit = () => {
     setErr('');
     setSuggest(null);
-    if (!name.trim()) return setErr('Mijoz ismini kiriting.');
-    if (via !== 'walk' && !validPhone(phone)) return setErr("Telefon raqamini to'liq kiriting, masalan +998 90 123 45 67.");
-    if (phone.trim() && !validPhone(phone)) return setErr("Telefon raqami noto'g'ri. 9 ta raqam kerak.");
+    if (phone.trim() && !validPhone(phone)) return setErr("Telefon raqami noto'g'ri. 9 ta raqam kerak, masalan +998 90 123 45 67.");
     if (time == null) return setErr('Vaqtni tanlang yoki boshqa vaqt kiriting.');
     save.mutate();
   };
@@ -369,7 +367,7 @@ function AddSheet({
     <>
       <h2>Yangi navbat</h2>
       <label className="fld">
-        <span>Telefon</span>
+        <span>Telefon (ixtiyoriy)</span>
         <input type="tel" inputMode="tel" autoComplete="off" placeholder="+998 90 123 45 67" value={phone} onChange={(e) => setPhone(e.target.value)} />
       </label>
       {match && (
@@ -381,9 +379,10 @@ function AddSheet({
         </div>
       )}
       <label className="fld">
-        <span>Ism</span>
+        <span>Ism (ixtiyoriy)</span>
         <input autoComplete="off" placeholder="Mijoz ismi" value={name} onChange={(e) => setName(e.target.value)} />
       </label>
+      {!phone.trim() && <p className="muted" style={{ margin: '-4px 0 12px', fontSize: 14 }}>Telefonsiz navbatga eslatma bormaydi va u mijoz kartasiga bog'lanmaydi.</p>}
       <fieldset><legend>Xizmat</legend><ServiceChips me={me} value={svcId} onChange={(id) => { setSvcId(id); setTime(null); }} /></fieldset>
       <fieldset>
         <legend>Kun</legend>

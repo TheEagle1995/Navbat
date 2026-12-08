@@ -12,7 +12,8 @@ export class RescheduleDto {
 }
 
 export class CreateManualBookingDto {
-  @IsString() @Length(1, 80) customerName!: string;
+  /** Optional: a quick booking can be just a service and a time. */
+  @IsOptional() @IsString() @MaxLength(80) customerName?: string;
   @IsOptional() @IsString() @MaxLength(25) phone?: string;
   @IsUUID() serviceId!: string;
   @IsISO8601({ strict: true }) startsAt!: string;

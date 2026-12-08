@@ -273,7 +273,7 @@ export const api = {
     delService: (id: string) => req<void>('DELETE', `/me/barber/services/${id}`),
     day: (date: string, as?: string) => req<DayPlan>('GET', `/me/barber/bookings${qs({ date, barberId: as })}`),
     addManual: (b: {
-      customerName: string;
+      customerName?: string;
       phone?: string;
       serviceId: string;
       startsAt: string;
