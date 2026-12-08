@@ -377,3 +377,6 @@ button.scard:active{transform:scale(.995)}
 }
 .search{min-width:0;max-width:100%}
 .search input{min-width:0;width:100%;flex:1}
+/* Safe areas: if the web view ever draws under the system bars, keep content clear of them. */
+.top{padding-top:calc(env(safe-area-inset-top,0px) + 14px)}
+#tabs{padding-bottom:env(safe-area-inset-bottom,0px)}

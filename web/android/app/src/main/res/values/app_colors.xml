@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Same as --chalk in web/src/styles.css -->
+    <color name="app_background">#EDF0F6</color>
+</resources>

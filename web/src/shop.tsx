@@ -443,7 +443,7 @@ function ShopDayPane({ onOpen }: { onOpen: (id: string, name: string) => void })
           <div className="stats">
             <div><b className="num">{day.data.totals.count}</b><span>navbat</span></div>
             <div><b className="num">{num(day.data.totals.incomeUzs)}</b><span>so'm</span></div>
-            <div><b className="num">{durLabel(day.data.totals.freeMin)}</b><span>bo'sh vaqt</span></div>
+            <div><b className="num">{day.data.totals.freeMin >= 60 ? `${Math.floor(day.data.totals.freeMin / 60)}:${String(day.data.totals.freeMin % 60).padStart(2, '0')}` : day.data.totals.freeMin}</b><span>{day.data.totals.freeMin >= 60 ? "soat bo'sh" : "daq bo'sh"}</span></div>
           </div>
           {day.data.barbers.length === 0 && <Empty title="Faol usta yo'q">Jamoa bo'limidan ustalarni taklif qiling.</Empty>}
           {day.data.barbers.map((r) => (

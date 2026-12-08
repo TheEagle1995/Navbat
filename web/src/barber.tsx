@@ -61,6 +61,19 @@ function useBusy() {
   return { busy, run };
 }
 
+/** Stats cell: "6:30" (hours) or "45" (minutes), so it never pushes into the next column. */
+const clock = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}` : String(min));
+
+/** Big countdown on the "now" card: minutes under an hour, otherwise hours:minutes. */
+function Countdown({ min }: { min: number }) {
+  const m = Math.max(0, min);
+  return m < 60 ? (
+    <div className="big num">{m}<small> daq</small></div>
+  ) : (
+    <div className="big num">{clock(m)}<small> soat</small></div>
+  );
+}
+
 /* ====================== daily plan ====================== */
 /** `asBarberId`: the shop owner is working a team member's day (owner-only on the server). */
 export function Plan({ me, asBarberId }: { me: BarberSelf; asBarberId?: string }) {
@@ -133,7 +146,7 @@ export function Plan({ me, asBarberId }: { me: BarberSelf; asBarberId?: string }
         <DayStrip selected={date} today={today} onSelect={setDate} isOff={(k) => !me.hours.some((h) => h.weekday === isoWeekday(k))} />
         <div className="stats">
           <div><b className="num">{day.data?.summary.count ?? '-'}</b><span>navbat</span></div>
-          <div><b className="num">{hasHoursToday ? durLabel(freeMin) : '-'}</b><span>bo'sh vaqt</span></div>
+          <div><b className="num">{hasHoursToday ? clock(freeMin) : '-'}</b><span>{freeMin >= 60 ? "soat bo'sh" : "daq bo'sh"}</span></div>
           <div><b className="num">{String(day.data?.summary.incomeUzs ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}</b><span>so'm tushum</span></div>
         </div>
 
@@ -150,7 +163,7 @@ export function Plan({ me, asBarberId }: { me: BarberSelf; asBarberId?: string }
                     <strong>{prog.customer.name}</strong>
                     <span style={{ color: '#C8D0E6' }}>{prog.service.name}, {hm(minutesOf(prog.endsAt))} gacha</span>
                   </div>
-                  <div className="big num">{Math.max(0, minutesOf(prog.endsAt) - now)}<small> daq</small></div>
+                  <Countdown min={minutesOf(prog.endsAt) - now} />
                 </div>
                 <div className="btns">
                   <button type="button" className="btn" onClick={() => setStatus.mutate({ id: prog.id, status: 'COMPLETED' })}>Tugatdim</button>
@@ -165,7 +178,7 @@ export function Plan({ me, asBarberId }: { me: BarberSelf; asBarberId?: string }
                     <strong>{next.customer.name}</strong>
                     <span style={{ color: '#C8D0E6' }}>{next.service.name}, {hm(minutesOf(next.startsAt))}</span>
                   </div>
-                  <div className="big num">{Math.max(0, minutesOf(next.startsAt) - now)}<small> daq</small></div>
+                  <Countdown min={minutesOf(next.startsAt) - now} />
                 </div>
                 <div className="btns">
                   <button type="button" className="btn" onClick={() => setStatus.mutate({ id: next.id, status: 'IN_PROGRESS' })}>Keldi, boshlayman</button>
