@@ -5,7 +5,7 @@ import { timingSafeEqual } from 'crypto';
 import { normalizePhone } from '../common/phone';
 import { AccountsService, TelegramFrom } from '../auth/accounts.service';
 import { AuthModule } from '../auth/auth.module';
-import { LOGIN_START_PREFIX, LoginLinkService } from '../auth/login-link.service';
+import { LINK_START_PREFIX, TelegramLinkService } from '../auth/telegram-link.service';
 import { TelegramService } from './telegram.service';
 
 interface TgMessage {
@@ -38,7 +38,7 @@ export class TelegramController {
     private readonly tg: TelegramService,
     private readonly config: ConfigService,
     private readonly accounts: AccountsService,
-    private readonly links: LoginLinkService,
+    private readonly links: TelegramLinkService,
   ) {}
 
   @Post('webhook')
@@ -64,35 +64,42 @@ export class TelegramController {
 
   private async onStart(msg: TgMessage) {
     const param = msg.text!.split(/\s+/)[1] ?? '';
-    if (param.startsWith(LOGIN_START_PREFIX)) return this.onLoginLink(msg, param.slice(LOGIN_START_PREFIX.length));
+    if (param.startsWith(LINK_START_PREFIX)) return this.onLink(msg, param.slice(LINK_START_PREFIX.length));
 
-    const appUrl = this.config.get<string>('MINI_APP_URL');
-    await this.tg.sendMessage(msg.chat.id, 'Navbat ilovasiga xush kelibsiz! Navbat olish uchun telefon raqamingizni tasdiqlang.', {
-      reply_markup: CONTACT_KEYBOARD,
-    });
+    const appUrl = this.config.get<string>('APP_DOWNLOAD_URL');
+    await this.tg.sendMessage(
+      msg.chat.id,
+      "Assalomu alaykum! Bu Navbat ilovasining boti: navbat eslatmalari va xabarlar shu yerga keladi.\n\n" +
+        "Ulash uchun ilovada Profil (sartaroshlar uchun Sozlamalar) bo'limida \"Telegram'ni ulash\" ni bosing. " +
+        "Yoki pastdagi tugma bilan raqamingizni yuboring: ilovadagi hisobingiz shu raqam bo'yicha ulanadi.",
+      { reply_markup: CONTACT_KEYBOARD },
+    );
     if (appUrl) {
-      await this.tg.sendMessage(msg.chat.id, 'Ilovani ochish:', {
-        reply_markup: { inline_keyboard: [[{ text: 'Navbat olish', web_app: { url: appUrl } }]] },
+      await this.tg.sendMessage(msg.chat.id, 'Ilovani yuklab olish:', {
+        reply_markup: { inline_keyboard: [[{ text: 'Navbat ilovasi', url: appUrl }]] },
       });
     }
   }
 
-  /** "Sign in with Telegram" from the Android app. */
-  private async onLoginLink(msg: TgMessage, requestId: string) {
-    const user = await this.links.approve(requestId, msg.from!);
-    if (!user) {
-      await this.tg.sendMessage(msg.chat.id, "Bu kirish havolasi eskirgan. Ilovada \"Telegram orqali kirish\" ni qayta bosing.");
+  /** The signed-in app user tapped "Telegram'ni ulash". */
+  private async onLink(msg: TgMessage, linkId: string) {
+    const r = await this.links.consume(linkId, msg.from!);
+    if (!r) {
+      await this.tg.sendMessage(msg.chat.id, "Bu havola eskirgan yoki ishlatilgan. Ilovada \"Telegram'ni ulash\" ni qayta bosing.");
       return;
     }
-    if (user.phoneVerifiedAt) {
-      await this.tg.sendMessage(msg.chat.id, 'Kirish tasdiqlandi. Ilovaga qayting.');
+    if (!r.ok) {
+      await this.tg.sendMessage(
+        msg.chat.id,
+        r.reason === 'TELEGRAM_TAKEN'
+          ? "Bu Telegram hisobi boshqa raqamdagi Navbat hisobiga ulangan. Yordam kerak bo'lsa, qo'llab-quvvatlashga yozing."
+          : "Bu Telegram hisobida boshqa sartarosh profili bor. Birlashtirish uchun qo'llab-quvvatlashga yozing.",
+      );
       return;
     }
-    await this.tg.sendMessage(
-      msg.chat.id,
-      "Kirish tasdiqlandi, ilovaga qayting. Navbat olish uchun raqamingizni ham tasdiqlang: pastdagi tugmani bosing.",
-      { reply_markup: CONTACT_KEYBOARD },
-    );
+    await this.tg.sendMessage(msg.chat.id, `Telegram ulandi${r.user.name ? `, ${r.user.name}` : ''}. Navbat eslatmalari endi shu yerga keladi. Ilovaga qaytishingiz mumkin.`, {
+      reply_markup: { remove_keyboard: true },
+    });
   }
 
   private async onContact(msg: TgMessage) {

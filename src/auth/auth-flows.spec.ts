@@ -2,7 +2,7 @@ import { JwtService } from '@nestjs/jwt';
 import { describe, expect, it, vi } from 'vitest';
 import { fakePrisma } from '../test/fake-prisma';
 import { AccountsService } from './accounts.service';
-import { LoginLinkService } from './login-link.service';
+import { TelegramLinkService } from './telegram-link.service';
 import { OtpService } from './otp.service';
 import { SessionsService } from './sessions.service';
 
@@ -84,24 +84,52 @@ describe('OtpService', () => {
   });
 });
 
-describe('LoginLinkService', () => {
-  it('bot approval + app poll with the secret yields one session', async () => {
-    const prisma = fakePrisma('loginRequest', 'user', 'session');
+describe('TelegramLinkService + AccountsService', () => {
+  const uuid = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  function setup() {
+    const prisma = fakePrisma('telegramLink', 'user', 'session', 'customer', 'waitlistEntry', 'review', 'booking', 'payment', 'shop', 'barber');
     const accounts = new AccountsService(prisma as never);
-    const svc = new LoginLinkService(prisma as never, config as never, accounts, new SessionsService(prisma as never, jwt, config as never));
-    const req = await svc.create();
-    expect(req.url).toBe(`https://t.me/navbat_bot?start=login_${req.requestId}`);
-    expect(await svc.poll(req.requestId, req.secret)).toEqual({ status: 'pending' });
-    await expect(svc.poll(req.requestId, 'wrong-secret-wrong-secret')).rejects.toThrow();
+    const svc = new TelegramLinkService(prisma as never, config as never, accounts);
+    return { prisma, accounts, svc };
+  }
 
-    // ids from the fake store are not UUID-shaped; approve validates shape, so mimic a uuid id
-    const uuid = '0f8fad5b-d9cb-469f-a165-70867728950e';
-    prisma.loginRequest.rows[0].id = uuid;
-    const u = await svc.approve(uuid, { id: 42, first_name: 'Ali' });
-    expect(u?.name).toBe('Ali');
-    const got = await svc.poll(uuid, req.secret);
-    expect(got.status).toBe('approved');
-    expect(await svc.poll(uuid, req.secret)).toEqual({ status: 'expired' });
-    expect(await svc.approve(uuid, { id: 42 })).toBeNull();
+  it('SMS sign-in creates the account once and flags it as new until a name is set', async () => {
+    const t = setup();
+    const a = await t.accounts.findOrCreateByPhone('+998901112233');
+    expect(a.created).toBe(true);
+    (t.prisma.user.rows[0] as { name: string }).name = 'Ali';
+    const b = await t.accounts.findOrCreateByPhone('+998901112233');
+    expect(b.created).toBe(false);
+    expect(b.user.id).toBe(a.user.id);
+  });
+
+  it('a link puts the Telegram id on the app account, once', async () => {
+    const t = setup();
+    t.prisma.user.rows.push({ id: 'app-user', name: 'Ali', phone: '+998901112233', telegramId: null, role: 'CLIENT' });
+    const link = await t.svc.create('app-user');
+    expect(link.url).toMatch(/^https:\/\/t\.me\/navbat_bot\?start=link_/);
+    t.prisma.telegramLink.rows[0].id = uuid;
+    const r = await t.svc.consume(uuid, { id: 42, first_name: 'Ali' });
+    expect(r).toMatchObject({ ok: true, merged: false });
+    expect(t.prisma.user.rows[0].telegramId).toBe(42n);
+    expect(await t.svc.consume(uuid, { id: 42 })).toBeNull();
+  });
+
+  it('merges a bot-only account into the app account', async () => {
+    const t = setup();
+    t.prisma.user.rows.push({ id: 'app-user', name: 'Ali', phone: '+998901112233', telegramId: null, role: 'CLIENT' });
+    t.prisma.user.rows.push({ id: 'bot-user', name: 'Ali TG', phone: null, telegramId: 42n, role: 'CLIENT' });
+    t.prisma.waitlistEntry.rows.push({ id: 'w1', userId: 'bot-user' });
+    const r = await t.accounts.linkTelegram('app-user', { id: 42 });
+    expect(r).toMatchObject({ ok: true, merged: true });
+    expect(t.prisma.user.rows.map((u) => u.id)).toEqual(['app-user']);
+    expect(t.prisma.waitlistEntry.rows[0].userId).toBe('app-user');
+  });
+
+  it("refuses a Telegram account that belongs to another phone's app account", async () => {
+    const t = setup();
+    t.prisma.user.rows.push({ id: 'app-user', name: 'Ali', phone: '+998901112233', telegramId: null, role: 'CLIENT' });
+    t.prisma.user.rows.push({ id: 'other', name: 'Vali', phone: '+998907777777', telegramId: 42n, role: 'CLIENT' });
+    expect(await t.accounts.linkTelegram('app-user', { id: 42 })).toEqual({ ok: false, reason: 'TELEGRAM_TAKEN' });
   });
 });

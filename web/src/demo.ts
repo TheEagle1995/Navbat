@@ -9,7 +9,7 @@ import { addDays, dateKeyOf, digits, freeRanges, isoWeekday, localToIso, minutes
 type Status = 'PENDING' | 'CONFIRMED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW';
 type Source = 'ONLINE' | 'MANUAL' | 'WALK_IN';
 
-interface User { id: string; name: string; role: 'CLIENT' | 'BARBER'; phone: string | null }
+interface User { id: string; name: string; role: 'CLIENT' | 'BARBER'; phone: string | null; telegram?: boolean }
 interface Shop { id: string; name: string; city: string; address: string | null; ownerId: string; inviteCode: string | null }
 interface Barber {
   id: string; userId: string; shopId: string | null; displayName: string; bio: string | null;
@@ -371,9 +371,38 @@ function route(d: Db, method: string, path: string, q: URLSearchParams, body: Bo
   }
   if (method === 'POST' && path === '/auth/telegram') fail(400, 'Demo rejimida Telegram orqali kirish yo\'q');
 
+  /* ----- SMS sign-in (demo: the code is always 123456, nothing is sent) ----- */
+  const session = (u: User, isNew?: boolean) => ({ token: u.id, refreshToken: `demo-rt-${u.id}`, user: sessionUser(u), ...(isNew !== undefined ? { isNew } : {}) });
+  if (method === 'POST' && path === '/auth/otp/send') {
+    normPhone(body.phone) ?? fail(400, "Telefon raqami noto'g'ri. Masalan: +998 90 123 45 67");
+    return { sent: true, retryAfterSec: 30, devCode: '123456' };
+  }
+  if (method === 'POST' && path === '/auth/otp/verify') {
+    const phone = normPhone(body.phone) ?? fail(400, "Telefon raqami noto'g'ri");
+    if (body.code !== '123456') fail(400, "Kod noto'g'ri yoki muddati tugagan", 'OTP_INVALID');
+    let u = d.users.find((x) => x.phone === phone);
+    const created = !u;
+    if (!u) {
+      u = { id: uid('u'), name: 'Mijoz', role: 'CLIENT', phone };
+      d.users.push(u);
+    }
+    d.customers.forEach((c) => { if (c.phone === phone && !c.userId) c.userId = u!.id; });
+    return session(u, created || u.name === 'Mijoz');
+  }
+  if (method === 'POST' && path === '/auth/refresh') {
+    const id = String(body.refreshToken ?? '').replace(/^demo-rt-/, '');
+    const u = d.users.find((x) => x.id === id) ?? fail(401, 'Sessiya tugagan. Qayta kiring.', 'SESSION_INVALID');
+    return session(u);
+  }
+  if (method === 'POST' && path === '/auth/logout') return undefined;
+
   const u = userOf(d, token);
   if (method === 'PATCH' && path === '/me') { u.name = String(body.name ?? u.name).trim(); }
-  if ((method === 'GET' || method === 'PATCH') && path === '/me') return { ...sessionUser(u), barberId: d.barbers.find((b) => b.userId === u.id)?.id ?? null };
+  const meView = () => ({ ...sessionUser(u), barberId: d.barbers.find((b) => b.userId === u.id)?.id ?? null, telegramLinked: !!u.telegram });
+  if ((method === 'GET' || method === 'PATCH') && path === '/me') return meView();
+  // Demo: there is no bot, so linking succeeds at once.
+  if (method === 'POST' && path === '/me/telegram-link') { u.telegram = true; return { url: null, linked: true }; }
+  if (method === 'DELETE' && path === '/me/telegram') { u.telegram = false; return meView(); }
 
   /* ----- public barbers ----- */
   if (method === 'GET' && path === '/barbers') {

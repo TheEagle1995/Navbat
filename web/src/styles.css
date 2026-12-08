@@ -314,3 +314,66 @@ button.scard:active{transform:scale(.995)}
 .plan b{font-family:var(--display);font-weight:800;font-size:17px}
 .plan small{color:var(--mute);font-size:12px}
 .plan em{position:absolute;top:10px;right:10px;font-style:normal;font-size:12px;font-weight:800;color:var(--green);background:var(--green-tint);border-radius:999px;padding:2px 7px}
+
+/* ---------- auth screens ---------- */
+.auth{height:100%;overflow-y:auto;padding:calc(env(safe-area-inset-top,0px) + 28px) 20px calc(env(safe-area-inset-bottom,0px) + 24px)}
+.auth-in{width:100%;max-width:380px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;justify-content:center}
+.auth .logo{margin-bottom:22px}
+.auth-h{font-size:clamp(26px,8vw,32px);line-height:1.05;margin:0 0 8px;color:var(--ink)}
+.auth-sub{margin:0 0 18px;line-height:1.45}
+.auth-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.demo-hint{margin-top:22px;padding:14px;border-radius:16px;background:#fff;border:1.5px dashed var(--line);font-size:14px;color:var(--mute)}
+.demo-hint strong{display:block;color:var(--ink);margin-bottom:4px}
+.demo-hint p{margin:0 0 10px}
+.demo-people{display:grid;gap:6px;margin-bottom:10px}
+.demo-people button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:8px 12px;border-radius:12px;background:var(--chalk);color:var(--ink);font-weight:700}
+.demo-people small{font-weight:500;color:var(--mute);font-size:12px}
+.kinds{display:grid;gap:8px}
+.kind{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:12px 14px;border-radius:16px;background:#fff;border:1.5px solid var(--line);color:var(--ink)}
+.kind small{color:var(--mute);font-size:13px;margin-top:2px}
+.kind[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+
+/* ---------- account ---------- */
+.account{background:#fff;border:1.5px solid var(--line);border-radius:18px;padding:4px 14px;margin-bottom:6px}
+.account-top,.account-row{display:flex;align-items:center;gap:12px;padding:12px 0}
+.account-row{border-top:1.5px solid var(--line)}
+.account strong{display:block;font-size:15px}
+.account small{display:block;color:var(--mute);font-size:13px}
+.account .grow{min-width:0}
+.account .av{width:44px;height:44px;flex:none}
+.mini.strong{background:var(--ink);border-color:var(--ink);color:#fff}
+.account-out{display:block;width:100%;text-align:left;padding:13px 0;border-top:1.5px solid var(--line);color:var(--red);font-weight:700}
+
+/* ---------- narrow screens and large system fonts ----------
+   Android scales text with the system font size, so a 360px phone can behave like ~300px.
+   Everything below keeps the layout inside the screen down to 300px. */
+.top{gap:8px;min-width:0}
+.top .logo{flex:none}
+.top .seg{flex:none;min-width:0}
+.seg button{padding:0 12px}
+#view,.phone{overflow-x:hidden}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;overflow:visible;margin:0;padding:2px 0 12px}
+.day{width:auto;min-width:0;padding:0 2px;font-size:clamp(10px,3.1vw,13px)}
+.day b{font-size:clamp(15px,5vw,20px)}
+.day span{max-width:100%;overflow:hidden;text-overflow:clip;white-space:nowrap}
+.stats div{min-width:0;padding:0 10px}
+.stats b{font-size:clamp(14px,4.6vw,18px)}
+.stats span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.now .btns{flex-wrap:wrap}
+.now .big{font-size:clamp(26px,9vw,34px)}
+.row-c,.grow{min-width:0}
+.fabs .fab{padding:0 16px}
+.sheet{max-width:100%}
+.plans b{font-size:clamp(14px,4.4vw,17px)}
+@media (max-width:359px){
+  .top .logo{font-size:0;gap:0}
+  .top .logo i{font-size:initial}
+  .seg button{padding:0 10px;font-size:13px}
+  .pad{padding-left:12px;padding-right:12px}
+  .fab{min-height:48px}
+  .fabs .fab{padding:0 14px;font-size:14px}
+  #tabs button{font-size:11px}
+  h1.display{font-size:24px}
+}
+.search{min-width:0;max-width:100%}
+.search input{min-width:0;width:100%;flex:1}

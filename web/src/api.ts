@@ -316,13 +316,13 @@ export const api = {
     refresh: (rt: string) => req<AuthResult>('POST', '/auth/refresh', { refreshToken: rt }),
     logout: (rt: string) => req<void>('POST', '/auth/logout', { refreshToken: rt }),
     otpSend: (phone: string) => req<{ sent: true; retryAfterSec: number; devCode?: string }>('POST', '/auth/otp/send', { phone }),
-    otpVerify: (phone: string, code: string) => req<AuthResult>('POST', '/auth/otp/verify', { phone, code }),
-    telegramLink: () => req<{ requestId: string; secret: string; url: string; expiresAt: string }>('POST', '/auth/telegram-link'),
-    telegramLinkPoll: (requestId: string, secret: string) =>
-      req<{ status: 'pending' | 'expired' } | ({ status: 'approved' } & AuthResult)>('POST', '/auth/telegram-link/poll', { requestId, secret }),
+    otpVerify: (phone: string, code: string) => req<AuthResult & { isNew?: boolean }>('POST', '/auth/otp/verify', { phone, code }),
   },
   me: () => req<Me>('GET', '/me'),
   updateMe: (b: { name: string }) => req<Me>('PATCH', '/me', b),
+  /** Opens the bot so Telegram becomes the user's notification channel. */
+  telegramLink: () => req<{ url: string | null; expiresAt?: string; linked?: boolean }>('POST', '/me/telegram-link'),
+  unlinkTelegram: () => req<Me>('DELETE', '/me/telegram'),
   subscription: {
     get: () => req<SubscriptionView>('GET', '/me/shop/subscription'),
     checkout: (months: number, provider: PayProvider) =>

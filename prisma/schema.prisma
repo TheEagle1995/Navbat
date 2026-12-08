@@ -43,12 +43,6 @@ enum WaitlistStatus {
   CANCELLED
 }
 
-enum LoginRequestStatus {
-  PENDING
-  APPROVED
-  CONSUMED
-}
-
 enum PaymentProvider {
   PAYME
   CLICK
@@ -92,7 +86,7 @@ model User {
   reviews         Review[]
   waitlist        WaitlistEntry[]
   sessions        Session[]
-  loginRequests   LoginRequest[]
+  telegramLinks   TelegramLink[]
   payments        Payment[]
 }
 
@@ -325,18 +319,18 @@ model Session {
   @@index([userId])
 }
 
-/// "Sign in with Telegram" from outside Telegram (the Android app): the app opens
-/// t.me/<bot>?start=login_<id>, the bot approves it, the app collects a session with its secret.
-model LoginRequest {
-  id         String             @id @default(uuid()) @db.Uuid
-  secretHash String             @db.VarChar(64)
-  status     LoginRequestStatus @default(PENDING)
-  userId     String?            @db.Uuid
-  expiresAt  DateTime           @db.Timestamptz(3)
-  approvedAt DateTime?          @db.Timestamptz(3)
-  createdAt  DateTime           @default(now()) @db.Timestamptz(3)
+/// Connects a signed-in app account to Telegram for notifications: the app opens
+/// t.me/<bot>?start=link_<id>; the bot puts the sender's Telegram id on that account.
+model TelegramLink {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  expiresAt DateTime  @db.Timestamptz(3)
+  usedAt    DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
 
-  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 /// SMS sign-in code. Stored as an HMAC, limited attempts, short life.

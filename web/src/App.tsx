@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { api, BookingView, DEMO, errMsg } from './api';
+import { api, BookingView } from './api';
+import { ProfileScreen } from './account';
 import { useAuth } from './auth';
 import { BarberList, BarberProfile, MyBookings, RegisterBarberSheet } from './client';
 import { ShopTab } from './shop';
@@ -8,7 +9,7 @@ import { Customers, Plan, Settings } from './barber';
 import { Icon, QueryError, Skeletons, UiProvider, useUi } from './ui';
 
 type Mode = 'client' | 'barber';
-type ClientTab = 'find' | 'mine';
+type ClientTab = 'find' | 'mine' | 'profile';
 type BarberTab = 'plan' | 'customers' | 'team' | 'settings';
 
 function BarberApp({ tab, joinCode, onJoinHandled }: { tab: BarberTab; joinCode?: string; onJoinHandled: () => void }) {
@@ -41,48 +42,8 @@ function readDeepLink() {
   };
 }
 
-function SignOutSheet({ close }: { close: () => void }) {
-  const { signOut, user } = useAuth();
-  return (
-    <>
-      <h2>Hisobdan chiqasizmi?</h2>
-      <p className="muted" style={{ marginBottom: 12 }}>
-        {DEMO ? 'Boshqa rol bilan kirish uchun chiqing. Demo ma\'lumotlar saqlanib qoladi.' : `${user.name}, keyingi safar Telegram yoki SMS kod bilan qayta kirasiz. Navbatlaringiz saqlanib qoladi.`}
-      </p>
-      <div className="stack">
-        <button type="button" className="cta center" onClick={() => { close(); void signOut(); }}>Chiqish</button>
-        <button type="button" className="cta ghost center" onClick={close}>Qolish</button>
-      </div>
-    </>
-  );
-}
-
-function NameSheet({ close }: { close: () => void }) {
-  const { refresh } = useAuth();
-  const [name, setName] = useState('');
-  const [err, setErr] = useState('');
-  const save = async () => {
-    try {
-      await api.updateMe({ name: name.trim() });
-      await refresh();
-      close();
-    } catch (e) {
-      setErr(errMsg(e));
-    }
-  };
-  return (
-    <>
-      <h2>Ismingiz qanday?</h2>
-      <p className="muted" style={{ marginBottom: 12 }}>Sartarosh navbatingizni shu ism bilan ko'radi.</p>
-      <label className="fld"><span>Ism</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Masalan: Ali Valiyev" autoFocus /></label>
-      {err && <p className="err" role="alert">{err}</p>}
-      <button type="button" className="cta center" disabled={name.trim().length < 2} onClick={save}>Saqlash</button>
-    </>
-  );
-}
-
 function Shell() {
-  const { user, inTelegram } = useAuth();
+  const { user } = useAuth();
   const isBarber = user.role === 'BARBER';
   const { openSheet } = useUi();
   const [link] = useState(readDeepLink);
@@ -98,12 +59,6 @@ function Shell() {
     if (isBarber) setMode('barber');
   }, [isBarber]);
 
-  // SMS sign-in knows only the phone: ask for a name once, barbers see it on every booking.
-  useEffect(() => {
-    if (user.name === 'Mijoz') openSheet((close) => <NameSheet close={close} />);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user.id]);
-
   // An invite link opened by someone who is not a barber yet: create the profile first, then join.
   useEffect(() => {
     if (joinCode && !isBarber) {
@@ -116,8 +71,8 @@ function Shell() {
   const goFind = () => { setOpenId(null); setMove(undefined); setCTab('find'); };
   const asClient = mode === 'client';
 
-  const tabs: { id: string; label: string; icon: 'calendar' | 'users' | 'sliders' | 'search' | 'ticket' | 'store' }[] = asClient
-    ? [{ id: 'find', label: 'Sartaroshlar', icon: 'search' }, { id: 'mine', label: 'Navbatlarim', icon: 'ticket' }]
+  const tabs: { id: string; label: string; icon: 'calendar' | 'users' | 'sliders' | 'search' | 'ticket' | 'store' | 'user' }[] = asClient
+    ? [{ id: 'find', label: 'Sartaroshlar', icon: 'search' }, { id: 'mine', label: 'Navbatlarim', icon: 'ticket' }, { id: 'profile', label: 'Profil', icon: 'user' }]
     : [{ id: 'plan', label: 'Reja', icon: 'calendar' }, { id: 'customers', label: 'Mijozlar', icon: 'users' }, { id: 'team', label: 'Jamoa', icon: 'store' }, { id: 'settings', label: 'Sozlamalar', icon: 'sliders' }];
   const current = asClient ? cTab : bTab;
   const select = (id: string) => {
@@ -135,9 +90,6 @@ function Shell() {
             <button type="button" aria-pressed={mode === 'client'} onClick={() => setMode('client')}>Mijoz</button>
           </div>
         )}
-        {!inTelegram && (
-          <button type="button" className="mini" onClick={() => openSheet((close) => <SignOutSheet close={close} />)} aria-label="Hisobdan chiqish">Chiqish</button>
-        )}
       </header>
       <main id="view">
         {asClient ? (
@@ -147,6 +99,8 @@ function Shell() {
             ) : (
               <BarberList onOpen={setOpenId} canRegister={!isBarber} />
             )
+          ) : cTab === 'profile' ? (
+            <ProfileScreen />
           ) : (
             <MyBookings onFind={goFind} onMove={(b) => { setMove(b); setOpenId(b.barber.id); setCTab('find'); }} />
           )

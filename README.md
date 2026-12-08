@@ -123,23 +123,26 @@ Sxemaga `Shop.inviteCode` qo'shilgan: `npx prisma migrate dev --name shop_invite
   # natija: web/android/app/build/outputs/apk/debug/app-debug.apk
   ```
 
-Demo rejim (`VITE_DEMO=true`, `.env.demo`): kirish ekranida Mijoz / Sartaroshxona egasi / Usta tanlanadi,
+Demo rejim (`VITE_DEMO=true`, `.env.demo`): kirish ekrani haqiqiysi bilan bir xil, SMS kod har doim `123456`, tayyor raqamlar ekranda ko'rsatiladi,
 hamma API chaqiruvlari ilova ichidagi `src/demo.ts` ga boradi, holat telefonda saqlanadi, "Demo ma'lumotlarni qayta tiklash" bilan boshidan boshlanadi.
 
 ## Kirish (auth)
 
-- **Telegram Mini App:** `initData` HMAC bilan tekshiriladi (`POST /auth/telegram`).
-- **Android ilova / brauzer:** "Telegram orqali kirish" — `POST /auth/telegram-link` → ilova `t.me/<bot>?start=login_<id>` ni ochadi →
-  bot so'rovni tasdiqlaydi → ilova `POST /auth/telegram-link/poll` bilan (faqat o'zidagi secret bilan) sessiyani oladi.
-  Zaxira: SMS kod (`/auth/otp/send`, `/auth/otp/verify`; 6 xonali, 5 daqiqa, 5 urinish, daqiqada 1 / soatda 5 ta SMS).
-- **Sessiya:** access JWT (`ACCESS_TOKEN_TTL`, default 1h) + aylanadigan refresh token (`REFRESH_TTL_DAYS`, default 60, bazada faqat SHA-256).
-  Eski refresh token qayta ishlatilsa, foydalanuvchining hamma sessiyalari bekor qilinadi. `POST /auth/refresh`, `/auth/logout`, `/auth/logout-all`.
-- **Bitta odam, bitta hisob:** SMS bilan kirgan odam keyin botga raqamini yuborsa, Telegram hisobi shu hisobga birlashtiriladi.
+Navbat alohida ilova (Android APK / brauzer); Telegram bot faqat eslatmalar kanali.
+
+- **Kirish:** telefon raqam + SMS kod (`/auth/otp/send`, `/auth/otp/verify`; 6 xonali, 5 daqiqa, 5 urinish,
+  daqiqada 1 / soatda 5 ta SMS). Birinchi kirishda (`isNew: true`) ilova ism va rolni so'raydi (mijoz yoki sartarosh).
+- **Sessiya:** access JWT (`ACCESS_TOKEN_TTL`, default 1h) + aylanadigan refresh token (`REFRESH_TTL_DAYS`, default 60, bazada faqat SHA-256),
+  telefonda saqlanadi. Eski refresh token qayta ishlatilsa, hamma sessiyalar bekor qilinadi. `POST /auth/refresh`, `/auth/logout`, `/auth/logout-all`.
+- **Telegram'ni ulash:** ilovada Profil (sartaroshda Sozlamalar) → "Telegram'ni ulash" → `POST /me/telegram-link` →
+  `t.me/<bot>?start=link_<id>` (bir martalik, 15 daqiqa). Bot shu Telegram'ni hisobga bog'laydi, eslatmalar Telegram'ga keladi.
+  Botga raqamini yuborgan odam ham shu raqamdagi ilova hisobiga ulanadi. Uzish: `DELETE /me/telegram`.
 - **Bot webhook** `TELEGRAM_WEBHOOK_SECRET` siz ishlamaydi (production'da majburiy). O'rnatish:
   ```bash
   curl "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
     -d url=https://API_DOMAIN/api/v1/telegram/webhook -d secret_token=$TELEGRAM_WEBHOOK_SECRET
   ```
+- Telegram Mini App sifatida ochilsa (ixtiyoriy), `initData` bilan kirish hamon ishlaydi.
 
 ## Pro obuna (jamoa)
 

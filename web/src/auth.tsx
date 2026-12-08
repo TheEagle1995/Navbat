@@ -2,21 +2,23 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, u
 import { useQueryClient } from '@tanstack/react-query';
 import { api, AuthResult, DEMO, errMsg, onSessionLost, Role, SessionUser, setSession, storedRefreshToken } from './api';
 import { validPhone } from './lib';
-import { initTelegram, tg } from './telegram';
+import { initTelegram } from './telegram';
+
+/** Accounts created by SMS sign-in carry this name until onboarding sets the real one. */
+const PLACEHOLDER_NAME = 'Mijoz';
 
 type State =
   | { status: 'loading' }
   | { status: 'signin'; notice?: string }
-  | { status: 'error'; message: string }
+  | { status: 'onboarding'; user: SessionUser }
+  | { status: 'error'; message: string; retry?: boolean }
   | { status: 'ready'; user: SessionUser };
 
 interface AuthApi {
   user: SessionUser;
-  /** True inside the Telegram Mini App, where signing out makes no sense (Telegram signs in again). */
-  inTelegram: boolean;
   /** Use after an endpoint that returns a fresh session (e.g. becoming a barber). */
   apply: (r: AuthResult) => void;
-  /** Re-reads the account, e.g. after the phone number was verified in the bot. */
+  /** Re-reads the account. */
   refresh: () => Promise<SessionUser>;
   signOut: () => Promise<void>;
 }
@@ -36,46 +38,12 @@ function Logo() {
   );
 }
 
-function Splash({ children }: { children: ReactNode }) {
+function Screen({ children }: { children: ReactNode }) {
   return (
-    <div className="splash">
-      <div>
-        <div className="logo"><i aria-hidden="true" />Navbat</div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-/* ---------- demo build ---------- */
-function DemoLogin({ onDone }: { onDone: (r: AuthResult) => void }) {
-  const [err, setErr] = useState('');
-  const enter = async (role: string) => {
-    try {
-      onDone(await api.auth.dev({ phone: '', name: '', role: role as Role }));
-    } catch (e) {
-      setErr(errMsg(e));
-    }
-  };
-  const reset = async () => {
-    const { resetDemo } = await import('./demo');
-    resetDemo();
-    setErr("Demo ma'lumotlar qayta tiklandi.");
-  };
-  return (
-    <div className="splash" style={{ textAlign: 'left' }}>
-      <div style={{ width: '100%', maxWidth: 360 }}>
+    <div className="auth">
+      <div className="auth-in">
         <Logo />
-        <p className="muted" style={{ margin: '6px 0 16px' }}>
-          Bu sinov versiyasi. Server kerak emas: ma'lumotlar namunaviy va faqat shu telefonda saqlanadi. Kim sifatida kirasiz?
-        </p>
-        <div className="stack">
-          <button type="button" className="cta" onClick={() => enter('CLIENT')}><span>Mijoz</span><small style={{ opacity: 0.75 }}>Ali Valiyev</small></button>
-          <button type="button" className="cta" onClick={() => enter('BARBER')}><span>Sartaroshxona egasi</span><small style={{ opacity: 0.75 }}>Jasur Karimov</small></button>
-          <button type="button" className="cta ghost" onClick={() => enter('MEMBER')}><span>Usta</span><small>Bekzod Aliyev</small></button>
-        </div>
-        {err && <p className="muted" role="status" style={{ marginTop: 12 }}>{err}</p>}
-        <button type="button" className="mini" style={{ marginTop: 18 }} onClick={reset}>Demo ma'lumotlarni qayta tiklash</button>
+        {children}
       </div>
     </div>
   );
@@ -87,84 +55,75 @@ function DevLogin({ onDone, onBack }: { onDone: (r: AuthResult) => void; onBack:
   const [name, setName] = useState('Jasur Karimov');
   const [role, setRole] = useState<Role>('BARBER');
   const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
   const submit = async () => {
-    setBusy(true);
     setErr('');
     try {
       onDone(await api.auth.dev({ phone, name, role }));
     } catch (e) {
       setErr(errMsg(e));
-    } finally {
-      setBusy(false);
     }
   };
   return (
     <>
-      <h1 className="display" style={{ fontSize: 24 }}>Dev kirish</h1>
+      <h1 className="display auth-h">Dev kirish</h1>
       <p className="muted" style={{ marginBottom: 14 }}>Faqat development uchun (API da AUTH_DEV_ENABLED=true).</p>
       <label className="fld"><span>Telefon</span><input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" /></label>
       <label className="fld"><span>Ism</span><input value={name} onChange={(e) => setName(e.target.value)} /></label>
-      <fieldset>
-        <legend>Rol</legend>
-        <div className="seg3" style={{ gridTemplateColumns: 'repeat(2,1fr)' }}>
-          {(['CLIENT', 'BARBER'] as Role[]).map((r) => (
-            <button key={r} type="button" className="chip" aria-pressed={role === r} onClick={() => setRole(r)}>{r === 'CLIENT' ? 'Mijoz' : 'Sartarosh'}</button>
-          ))}
-        </div>
-      </fieldset>
+      <div className="seg3" style={{ gridTemplateColumns: 'repeat(2,1fr)', marginBottom: 14 }}>
+        {(['CLIENT', 'BARBER'] as Role[]).map((r) => (
+          <button key={r} type="button" className="chip" aria-pressed={role === r} onClick={() => setRole(r)}>{r === 'CLIENT' ? 'Mijoz' : 'Sartarosh'}</button>
+        ))}
+      </div>
       {err && <p className="err" role="alert">{err}</p>}
       <div className="stack">
-        <button type="button" className="cta center" disabled={busy} onClick={submit}>Kirish</button>
+        <button type="button" className="cta center" onClick={submit}>Kirish</button>
         <button type="button" className="mini" onClick={onBack}>Orqaga</button>
       </div>
     </>
   );
 }
 
-/* ---------- sign in (Android app, browser) ---------- */
-type Step = { k: 'start' } | { k: 'telegram'; requestId: string; secret: string; url: string } | { k: 'phone' } | { k: 'code'; phone: string; devCode?: string } | { k: 'dev' };
-
-function openExternal(url: string) {
-  const w = tg();
-  if (w?.openTelegramLink && url.startsWith('https://t.me/')) w.openTelegramLink(url);
-  else window.open(url, '_blank', 'noopener');
+/* ---------- sign in: phone + SMS code ---------- */
+function DemoHint({ onPick }: { onPick: (phone: string) => void }) {
+  const [msg, setMsg] = useState('');
+  const reset = async () => {
+    const { resetDemo } = await import('./demo');
+    resetDemo();
+    setMsg("Demo ma'lumotlar qayta tiklandi.");
+  };
+  const people: [string, string, string][] = [
+    ['+998 90 333 44 55', 'Mijoz', 'Ali Valiyev'],
+    ['+998 90 111 22 33', 'Sartaroshxona egasi', 'Jasur Karimov'],
+    ['+998 90 222 33 44', 'Usta', 'Bekzod Aliyev'],
+  ];
+  return (
+    <div className="demo-hint">
+      <strong>Sinov versiyasi</strong>
+      <p>Server kerak emas, ma'lumotlar namunaviy va faqat shu telefonda. SMS kod har doim <b className="num">123456</b>. Tayyor hisoblar:</p>
+      <div className="demo-people">
+        {people.map(([p, role, name]) => (
+          <button key={p} type="button" onClick={() => onPick(p)}>
+            <span className="num">{p}</span>
+            <small>{role}, {name}</small>
+          </button>
+        ))}
+      </div>
+      <p>Boshqa raqam kiritsangiz, yangi hisob ochiladi.</p>
+      <button type="button" className="mini" onClick={reset}>Demo ma'lumotlarni qayta tiklash</button>
+      {msg && <p role="status">{msg}</p>}
+    </div>
+  );
 }
 
-function SignIn({ onDone, notice }: { onDone: (r: AuthResult) => void; notice?: string }) {
-  const [step, setStep] = useState<Step>({ k: 'start' });
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
+function SignIn({ onDone, onNew, notice }: { onDone: (r: AuthResult) => void; onNew: (r: AuthResult) => void; notice?: string }) {
+  const [step, setStep] = useState<'phone' | 'code' | 'dev'>('phone');
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
+  const [devCode, setDevCode] = useState<string | undefined>();
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(0);
-
-  // Telegram: poll until the bot approves, faster when the user comes back to the app.
-  useEffect(() => {
-    if (step.k !== 'telegram') return;
-    let stopped = false;
-    const tick = async () => {
-      try {
-        const r = await api.auth.telegramLinkPoll(step.requestId, step.secret);
-        if (stopped) return;
-        if (r.status === 'approved') onDone(r);
-        else if (r.status === 'expired') {
-          setErr('Havola eskirdi. Qaytadan urinib ko\'ring.');
-          setStep({ k: 'start' });
-        }
-      } catch {
-        /* network hiccup: try again on the next tick */
-      }
-    };
-    const t = window.setInterval(tick, 2000);
-    const onVisible = () => document.visibilityState === 'visible' && tick();
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      stopped = true;
-      window.clearInterval(t);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [step, onDone]);
+  const sent = useRef('');
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -184,109 +143,148 @@ function SignIn({ onDone, notice }: { onDone: (r: AuthResult) => void; notice?: 
     }
   };
 
-  const startTelegram = () =>
-    run(async () => {
-      const r = await api.auth.telegramLink();
-      setStep({ k: 'telegram', ...r });
-      openExternal(r.url);
-    });
-
-  const sendCode = (p: string) =>
+  const send = (p: string) =>
     run(async () => {
       const r = await api.auth.otpSend(p);
+      sent.current = p;
       setWait(r.retryAfterSec);
+      setDevCode(r.devCode);
       setCode('');
-      setStep({ k: 'code', phone: p, devCode: r.devCode });
+      setStep('code');
     });
 
-  const verify = (p: string, c: string) => run(async () => onDone(await api.auth.otpVerify(p, c)));
+  const verify = (c: string) =>
+    run(async () => {
+      const r = await api.auth.otpVerify(sent.current, c);
+      if (r.isNew || r.user.name === PLACEHOLDER_NAME) onNew(r);
+      else onDone(r);
+    });
 
   return (
-    <div className="splash" style={{ textAlign: 'left' }}>
-      <div style={{ width: '100%', maxWidth: 360 }}>
-        <Logo />
-        {step.k === 'start' && (
-          <>
-            <h1 className="display signin-h">Sartaroshga navbat, bir necha bosishda</h1>
-            {notice && <p className="note-box" role="status">{notice}</p>}
-            <div className="stack">
-              <button type="button" className="cta center" disabled={busy} onClick={startTelegram}>Telegram orqali kirish</button>
-              <button type="button" className="cta ghost center" disabled={busy} onClick={() => setStep({ k: 'phone' })}>SMS kod bilan kirish</button>
-            </div>
-            <p className="muted small" style={{ marginTop: 12 }}>Telegram orqali kirsangiz, raqamingiz Telegram'da tasdiqlanadi va eslatmalar u yerga keladi.</p>
-            {import.meta.env.VITE_DEV_LOGIN === 'true' && (
-              <button type="button" className="mini" style={{ marginTop: 14 }} onClick={() => setStep({ k: 'dev' })}>Dev kirish</button>
-            )}
-          </>
-        )}
+    <Screen>
+      {step === 'phone' && (
+        <>
+          <h1 className="display auth-h">Kirish</h1>
+          <p className="muted auth-sub">Telefon raqamingizni kiriting, SMS bilan kod yuboramiz. Yangi bo'lsangiz, hisob o'zi ochiladi.</p>
+          {notice && <p className="note-box" role="status">{notice}</p>}
+          <label className="fld">
+            <span>Telefon raqam</span>
+            <input
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder="+998 90 123 45 67"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && validPhone(phone) && send(phone)}
+            />
+          </label>
+          {err && <p className="err" role="alert">{err}</p>}
+          <button type="button" className="cta center" disabled={busy || !validPhone(phone)} onClick={() => send(phone)}>Kod olish</button>
+          {DEMO && <DemoHint onPick={(p) => { setPhone(p); setErr(''); }} />}
+          {!DEMO && import.meta.env.VITE_DEV_LOGIN === 'true' && (
+            <button type="button" className="mini" style={{ marginTop: 14 }} onClick={() => setStep('dev')}>Dev kirish</button>
+          )}
+        </>
+      )}
 
-        {step.k === 'telegram' && (
-          <>
-            <h1 className="display signin-h">Telegram'da tasdiqlang</h1>
-            <p className="muted" style={{ marginBottom: 14 }}>Bot ochildi. U yerda <b>Start</b> ni bosing, so'ng shu ilovaga qayting. Kirish o'zi tugaydi.</p>
-            <div className="waiting" role="status"><i aria-hidden="true" />Tasdiqlash kutilmoqda</div>
-            <div className="stack">
-              <button type="button" className="cta ghost center" onClick={() => openExternal(step.url)}>Botni qayta ochish</button>
-              <button type="button" className="mini" onClick={() => setStep({ k: 'start' })}>Bekor qilish</button>
-            </div>
-          </>
-        )}
+      {step === 'code' && (
+        <>
+          <h1 className="display auth-h">SMS kod</h1>
+          <p className="muted auth-sub">
+            <span className="num">{sent.current}</span> raqamiga 6 xonali kod yuborildi.
+            {devCode && <> Sinov kodi: <b className="num">{devCode}</b></>}
+          </p>
+          <label className="fld">
+            <span>Kod</span>
+            <input
+              className="code-in"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={code}
+              autoFocus
+              onChange={(e) => {
+                const v = e.target.value.replace(/\D/g, '').slice(0, 6);
+                setCode(v);
+                if (v.length === 6 && !busy) verify(v);
+              }}
+            />
+          </label>
+          {err && <p className="err" role="alert">{err}</p>}
+          <button type="button" className="cta center" disabled={busy || code.length !== 6} onClick={() => verify(code)}>Kirish</button>
+          <div className="auth-links">
+            <button type="button" className="mini" disabled={busy || wait > 0} onClick={() => send(sent.current)}>
+              {wait > 0 ? `Qayta yuborish, ${wait} s` : 'Kodni qayta yuborish'}
+            </button>
+            <button type="button" className="mini" onClick={() => { setErr(''); setStep('phone'); }}>Raqamni o'zgartirish</button>
+          </div>
+        </>
+      )}
 
-        {step.k === 'phone' && (
-          <>
-            <h1 className="display signin-h">Telefon raqamingiz</h1>
-            <p className="muted" style={{ marginBottom: 14 }}>Shu raqamga 6 xonali kod yuboramiz.</p>
-            <label className="fld">
-              <span>Telefon</span>
-              <input type="tel" inputMode="tel" autoComplete="tel" placeholder="+998 90 123 45 67" value={phone} onChange={(e) => setPhone(e.target.value)} autoFocus />
-            </label>
-            {err && <p className="err" role="alert">{err}</p>}
-            <div className="stack">
-              <button type="button" className="cta center" disabled={busy || !validPhone(phone)} onClick={() => sendCode(phone)}>Kod yuborish</button>
-              <button type="button" className="mini" onClick={() => { setErr(''); setStep({ k: 'start' }); }}>Orqaga</button>
-            </div>
-          </>
-        )}
+      {step === 'dev' && <DevLogin onDone={onDone} onBack={() => setStep('phone')} />}
+    </Screen>
+  );
+}
 
-        {step.k === 'code' && (
-          <>
-            <h1 className="display signin-h">Kodni kiriting</h1>
-            <p className="muted" style={{ marginBottom: 14 }}>
-              <span className="num">{step.phone}</span> raqamiga yuborildi.
-              {step.devCode && <> Dev rejim: <b className="num">{step.devCode}</b></>}
-            </p>
-            <label className="fld">
-              <span>Kod</span>
-              <input
-                className="code-in"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                value={code}
-                onChange={(e) => {
-                  const v = e.target.value.replace(/\D/g, '').slice(0, 6);
-                  setCode(v);
-                  if (v.length === 6 && !busy) verify(step.phone, v);
-                }}
-                autoFocus
-              />
-            </label>
-            {err && <p className="err" role="alert">{err}</p>}
-            <div className="stack">
-              <button type="button" className="cta center" disabled={busy || code.length !== 6} onClick={() => verify(step.phone, code)}>Kirish</button>
-              <button type="button" className="mini" disabled={busy || wait > 0} onClick={() => sendCode(step.phone)}>
-                {wait > 0 ? `Qayta yuborish (${wait})` : 'Kodni qayta yuborish'}
-              </button>
-              <button type="button" className="mini" onClick={() => { setErr(''); setStep({ k: 'phone' }); }}>Raqamni o'zgartirish</button>
-            </div>
-          </>
-        )}
+/* ---------- first sign-in: who are you ---------- */
+function Onboarding({ user, onDone, onCancel }: { user: SessionUser; onDone: (r: AuthResult) => void; onCancel: () => void }) {
+  const [name, setName] = useState(user.name === PLACEHOLDER_NAME ? '' : user.name);
+  const [kind, setKind] = useState<'client' | 'barber'>('client');
+  const [shop, setShop] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
 
-        {step.k === 'dev' && <DevLogin onDone={onDone} onBack={() => setStep({ k: 'start' })} />}
+  const submit = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      const me = await api.updateMe({ name: name.trim() });
+      if (kind === 'barber' && me.role !== 'BARBER') {
+        onDone(await api.barbers.register({ displayName: name.trim(), shopName: shop.trim() || undefined }));
+      } else {
+        onDone({ token: '', user: { id: me.id, name: me.name, role: me.role, phone: me.phone, phoneVerified: me.phoneVerified } });
+      }
+    } catch (e) {
+      setErr(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
 
-        {err && step.k !== 'phone' && step.k !== 'code' && <p className="err" role="alert" style={{ marginTop: 12 }}>{err}</p>}
+  return (
+    <Screen>
+      <h1 className="display auth-h">Xush kelibsiz</h1>
+      <p className="muted auth-sub">Ikki savol, keyin boshlaymiz.</p>
+      <label className="fld">
+        <span>Ismingiz</span>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Masalan: Ali Valiyev" autoComplete="name" />
+      </label>
+      <fieldset>
+        <legend>Ilovadan qanday foydalanasiz?</legend>
+        <div className="kinds">
+          <button type="button" className="kind" aria-pressed={kind === 'client'} onClick={() => setKind('client')}>
+            <strong>Navbat olaman</strong>
+            <small>Sartarosh tanlab, bo'sh vaqtga yozilaman</small>
+          </button>
+          <button type="button" className="kind" aria-pressed={kind === 'barber'} onClick={() => setKind('barber')}>
+            <strong>Men sartaroshman</strong>
+            <small>Mijozlarim va kunlik rejam shu yerda bo'ladi</small>
+          </button>
+        </div>
+      </fieldset>
+      {kind === 'barber' && (
+        <label className="fld">
+          <span>Sartaroshxona nomi (ixtiyoriy)</span>
+          <input value={shop} onChange={(e) => setShop(e.target.value)} placeholder="Keyin ham qo'shsa bo'ladi" />
+        </label>
+      )}
+      {err && <p className="err" role="alert">{err}</p>}
+      <button type="button" className="cta center" disabled={busy || name.trim().length < 2} onClick={submit}>Boshlash</button>
+      <div className="auth-links">
+        <button type="button" className="mini" onClick={onCancel}>Boshqa raqam bilan kirish</button>
       </div>
-    </div>
+    </Screen>
   );
 }
 
@@ -294,12 +292,35 @@ function SignIn({ onDone, notice }: { onDone: (r: AuthResult) => void; notice?: 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const [state, setState] = useState<State>({ status: 'loading' });
-  const inTelegram = useRef(false);
 
+  /** A session from the server, or (token '') an updated user on the current session. */
   const apply = useCallback((r: AuthResult) => {
-    setSession(r);
-    setState({ status: 'ready', user: r.user });
+    if (r.token) setSession(r);
+    setState(r.user.name === PLACEHOLDER_NAME ? { status: 'onboarding', user: r.user } : { status: 'ready', user: r.user });
   }, []);
+
+  const startNew = useCallback((r: AuthResult) => {
+    setSession(r);
+    setState({ status: 'onboarding', user: r.user });
+  }, []);
+
+  const restore = useCallback(() => {
+    const rt = storedRefreshToken();
+    if (!rt) {
+      setState({ status: 'signin' });
+      return;
+    }
+    setState({ status: 'loading' });
+    api.auth
+      .refresh(rt)
+      .then(apply)
+      .catch((e) => {
+        if ((e as { status?: number }).status === 401) {
+          setSession(null);
+          setState({ status: 'signin', notice: 'Sessiya tugagan. Qayta kiring.' });
+        } else setState({ status: 'error', message: "Internet yo'q yoki server javob bermayapti.", retry: true });
+      });
+  }, [apply]);
 
   useEffect(() => {
     onSessionLost(() => {
@@ -310,32 +331,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [qc]);
 
   useEffect(() => {
-    if (DEMO) {
-      setState({ status: 'signin' });
-      return;
-    }
-    const initData = initTelegram();
+    // Opened inside Telegram (if the web build is ever used as a Mini App): sign in with initData.
+    const initData = DEMO ? null : initTelegram();
     if (initData) {
-      inTelegram.current = true;
       api.auth.telegram(initData).then(apply).catch((e) => setState({ status: 'error', message: errMsg(e) }));
       return;
     }
-    const rt = storedRefreshToken();
-    if (!rt) {
-      setState({ status: 'signin' });
-      return;
-    }
-    api.auth
-      .refresh(rt)
-      .then(apply)
-      .catch((e) => {
-        // Offline is not a sign-out: keep the token and say so.
-        if ((e as { status?: number }).status === 401) {
-          setSession(null);
-          setState({ status: 'signin' });
-        } else setState({ status: 'error', message: "Internet yo'q yoki server javob bermayapti. Ilovani qayta oching." });
-      });
-  }, [apply]);
+    restore();
+  }, [apply, restore]);
 
   const refresh = useCallback(async () => {
     const me = await api.me();
@@ -346,18 +349,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     const rt = storedRefreshToken();
-    if (rt && !DEMO) await api.auth.logout(rt).catch(() => undefined);
+    if (rt) await api.auth.logout(rt).catch(() => undefined);
     setSession(null);
     qc.clear();
     setState({ status: 'signin' });
   }, [qc]);
 
-  if (state.status === 'loading') return <Splash><p>Yuklanmoqda...</p></Splash>;
-  if (state.status === 'error') return <Splash><p>{state.message}</p></Splash>;
-  if (state.status === 'signin') return DEMO ? <DemoLogin onDone={apply} /> : <SignIn onDone={apply} notice={state.notice} />;
-  return (
-    <AuthContext.Provider value={{ user: state.user, inTelegram: inTelegram.current, apply, refresh, signOut }}>
-      {children}
-    </AuthContext.Provider>
-  );
+  if (state.status === 'loading') return <Screen><p className="muted auth-sub">Yuklanmoqda...</p></Screen>;
+  if (state.status === 'error')
+    return (
+      <Screen>
+        <p className="muted auth-sub">{state.message}</p>
+        {state.retry && <button type="button" className="cta center" onClick={restore}>Qayta urinish</button>}
+      </Screen>
+    );
+  if (state.status === 'signin') return <SignIn onDone={apply} onNew={startNew} notice={state.notice} />;
+  if (state.status === 'onboarding') return <Onboarding user={state.user} onDone={apply} onCancel={signOut} />;
+  return <AuthContext.Provider value={{ user: state.user, apply, refresh, signOut }}>{children}</AuthContext.Provider>;
 }

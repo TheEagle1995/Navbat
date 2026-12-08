@@ -20,6 +20,7 @@ import {
   subtract,
   validPhone,
 } from './lib';
+import { AccountCard } from './account';
 import { haptic } from './telegram';
 import { DayStrip, Empty, Icon, QueryError, Skeletons, useUi } from './ui';
 
@@ -566,7 +567,10 @@ export function Settings({ me }: { me: BarberSelf }) {
       <h1 className="display">Sozlamalar</h1>
       <p className="sub">{me.displayName}</p>
 
-      <div className="sect" style={{ marginTop: 6 }}>Ish vaqti</div>
+      <div className="sect" style={{ marginTop: 6 }}>Hisob</div>
+      <AccountCard />
+
+      <div className="sect">Ish vaqti</div>
       <div className="card">
         {[1, 2, 3, 4, 5, 6, 7].map((wd) => {
           const rows = me.hours.filter((h) => h.weekday === wd).sort((a, b) => a.startMin - b.startMin);

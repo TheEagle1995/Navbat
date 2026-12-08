@@ -64,6 +64,16 @@ export function table() {
       hit.forEach((r) => apply(r, data));
       return { count: hit.length };
     },
+    delete: async ({ where }: { where: Row }) => {
+      const i = rows.findIndex((x) => matches(x, where));
+      if (i < 0) throw new Error('not found');
+      return rows.splice(i, 1)[0];
+    },
+    deleteMany: async ({ where }: { where?: Row } = {}) => {
+      let n = 0;
+      for (let i = rows.length - 1; i >= 0; i--) if (matches(rows[i], where)) { rows.splice(i, 1); n++; }
+      return { count: n };
+    },
     upsert: async ({ where, update, create }: { where: Row; update: Row; create: Row }) => {
       const r = rows.find((x) => matches(x, where));
       if (r) return apply(r, update);

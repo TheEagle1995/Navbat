@@ -88,3 +88,9 @@ export function freeRanges(working: Range[], busy: Range[]): Range[] {
   for (const b of normalize(busy)) free = subtract(free, b);
   return free;
 }
+
+/** +998901234567 → +998 90 123 45 67 (other shapes are returned as they are). */
+export const formatPhone = (p: string | null | undefined) => {
+  const m = (p ?? '').match(/^\+998(\d{2})(\d{3})(\d{2})(\d{2})$/);
+  return m ? `+998 ${m[1]} ${m[2]} ${m[3]} ${m[4]}` : (p ?? '');
+};
