@@ -1,15 +1,23 @@
-import { Body, Controller, Get, Headers, HttpCode, Module, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Headers, HttpCode, Module, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { timingSafeEqual } from 'crypto';
 import { SkipThrottle } from '@nestjs/throttler';
-import { IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Length, Max, Min } from 'class-validator';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles, RolesGuard } from '../auth/auth.guard';
 import { BillingService } from './billing.service';
 import { ClickRequest, ClickService } from './click.service';
 import { PaymeService, RpcRequest } from './payme.service';
+import { GooglePlayClient } from './google-play.client';
+import { PLAY_TIERS, RtdnPush } from './play';
 import { PERIOD_OPTIONS } from './plans';
 
 export class CheckoutDto {
   @IsIn(PERIOD_OPTIONS as unknown as number[]) months!: number;
   @IsOptional() @IsIn(['PAYME', 'CLICK']) provider?: 'PAYME' | 'CLICK';
+}
+export class GooglePurchaseDto {
+  @IsIn(PLAY_TIERS.map((t) => t.productId)) productId!: string;
+  @IsString() @Length(10, 512) purchaseToken!: string;
 }
 export class ManualActivateDto {
   @IsInt() @Min(1) @Max(24) months!: number;
@@ -30,6 +38,12 @@ export class SubscriptionController {
   @Post('checkout')
   checkout(@CurrentUser() u: AuthUser, @Body() dto: CheckoutDto) {
     return this.billing.checkout(u.id, dto.months, dto.provider ?? 'PAYME');
+  }
+
+  /** The Play app reports a purchase or a restored one; the server verifies it with Google. */
+  @Post('google')
+  google(@CurrentUser() u: AuthUser, @Body() dto: GooglePurchaseDto) {
+    return this.billing.applyGoogle(u.id, dto.productId, dto.purchaseToken);
   }
 
   /** The app polls this after returning from Payme. */
@@ -71,6 +85,30 @@ export class ClickController {
   }
 }
 
+/**
+ * Google Play real-time developer notifications, pushed by Pub/Sub to
+ * /api/v1/payments/google/rtdn?token=GOOGLE_RTDN_TOKEN. Always 204 once handled, so Pub/Sub
+ * does not retry what was processed.
+ */
+@SkipThrottle()
+@Controller('payments/google')
+export class GoogleRtdnController {
+  constructor(
+    private readonly billing: BillingService,
+    private readonly config: ConfigService,
+  ) {}
+
+  @Post('rtdn')
+  @HttpCode(204)
+  async rtdn(@Query('token') token: string | undefined, @Body() body: RtdnPush): Promise<void> {
+    const want = this.config.get<string>('GOOGLE_RTDN_TOKEN') ?? '';
+    const a = Buffer.from(token ?? '');
+    const b = Buffer.from(want);
+    if (!want || a.length !== b.length || !timingSafeEqual(a, b)) throw new ForbiddenException();
+    await this.billing.handleRtdn(body);
+  }
+}
+
 /** Cash or transfer payments, recorded by staff. */
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN')
@@ -85,8 +123,8 @@ export class AdminBillingController {
 }
 
 @Module({
-  controllers: [SubscriptionController, PaymeController, ClickController, AdminBillingController],
-  providers: [BillingService, PaymeService, ClickService],
+  controllers: [SubscriptionController, PaymeController, ClickController, GoogleRtdnController, AdminBillingController],
+  providers: [BillingService, PaymeService, ClickService, GooglePlayClient],
   exports: [BillingService],
 })
 export class BillingModule {}

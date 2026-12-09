@@ -30,3 +30,50 @@ jobs:
         run: npx vitest run --reporter=default --reporter=github-actions
       - name: Build
         run: npx nest build
+
+  # `prisma migrate deploy` only applies files in prisma/migrations, so the schema must never get
+  # ahead of them. When it does, the SQL that is missing is published to the ci-generated branch
+  # (prisma/pending.sql) to be reviewed and committed as a new migration.
+  migrations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: p
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Migrations match the schema
+        env:
+          SHADOW: postgresql://postgres:p@localhost:5432/postgres
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          args="--from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url $SHADOW"
+          set +e
+          npx prisma migrate diff $args --exit-code > /dev/null
+          code=$?
+          set -e
+          [ $code -eq 0 ] && { echo "Migrations are up to date."; exit 0; }
+          [ $code -eq 2 ] || exit $code
+          npx prisma migrate diff $args --script > "$RUNNER_TEMP/pending.sql"
+          cat "$RUNNER_TEMP/pending.sql"
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            out="$RUNNER_TEMP/gen"; mkdir -p "$out/prisma"; cp "$RUNNER_TEMP/pending.sql" "$out/prisma/pending.sql"
+            cd "$out" && git init -q -b ci-generated
+            git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A && git commit -qm "pending migration for ${GITHUB_SHA::7}"
+            git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:ci-generated
+          fi
+          echo "::error file=prisma/schema.prisma::schema.prisma has changes with no migration. The SQL is above (and on the ci-generated branch)."
+          exit 1

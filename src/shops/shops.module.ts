@@ -166,6 +166,10 @@ export class ShopsService {
     await assertShopPro(this.prisma, shop.id, "Bu sartaroshxonaning Pro obunasi tugagan. Egasidan obunani yangilashni so'rang.");
     const size = await this.prisma.barber.count({ where: { shopId: shop.id } });
     if (size >= MAX_BARBERS) throw new BadRequestException("Sartaroshxonada joy qolmagan");
+    // A Play plan covers a fixed team size; the owner upgrades the plan to add more barbers.
+    const sub = await this.prisma.subscription.findUnique({ where: { shopId: shop.id }, select: { seatsLimit: true } });
+    if (sub?.seatsLimit != null && size >= sub.seatsLimit)
+      throw new BadRequestException({ code: 'SEATS_FULL', message: "Obuna rejasidagi ustalar soni to'lgan. Egasidan rejani kattaroq jamoaga o'tkazishni so'rang." });
     await this.prisma.barber.update({ where: { id: c.barber.id }, data: { shopId: shop.id } });
     return this.mine(userId);
   }

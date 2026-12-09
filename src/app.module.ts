@@ -1,5 +1,6 @@
 import { BillingModule } from './billing/billing.module';
 import { ShopsModule } from './shops/shops.module';
+import { LegalModule } from './legal/legal.module';
 import { WaitlistModule } from './waitlist/waitlist.module';
 import { BullModule } from '@nestjs/bullmq';
 import { Controller, Get, Module } from '@nestjs/common';
@@ -47,6 +48,7 @@ export class HealthController {
     TelegramModule,
     WaitlistModule,
     ShopsModule,
+    LegalModule,
     BillingModule,
   ],
   controllers: [HealthController],

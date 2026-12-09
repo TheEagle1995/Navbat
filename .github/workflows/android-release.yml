@@ -1,0 +1,122 @@
+name: Android release (Google Play)
+
+# Signed release build for Google Play: an .aab to upload, plus a signed .apk of the same build to
+# install and test before uploading. Talks to the real server (repository variable API_URL) and
+# sells Pro through Google Play Billing (VITE_STORE=play).
+#
+# Repository secrets (Settings → Secrets and variables → Actions):
+#   NAVBAT_KEYSTORE_BASE64   upload keystore, base64 (base64 -w0 navbat-upload.jks)
+#   NAVBAT_KEYSTORE_PASSWORD, NAVBAT_KEY_ALIAS, NAVBAT_KEY_PASSWORD
+# Repository variables: API_URL (https://api.example.uz/api/v1), BOT_USERNAME (optional)
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Versiya nomi (masalan 1.0.0)"
+        default: "1.0.0"
+  push:
+    tags: ["v*"]
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # publishes the build to the apk-builds branch
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+    env:
+      # Play needs a bigger versionCode on every upload; debug builds use 1.
+      NAVBAT_VERSION_CODE: ${{ github.run_number }}
+      NAVBAT_VERSION_NAME: ${{ inputs.version_name || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check settings
+        env:
+          KS: ${{ secrets.NAVBAT_KEYSTORE_BASE64 }}
+          KP: ${{ secrets.NAVBAT_KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.NAVBAT_KEY_ALIAS }}
+        run: |
+          miss=""
+          [ -n "${{ vars.API_URL }}" ] || miss="$miss variable:API_URL"
+          [ -n "$KS" ] || miss="$miss secret:NAVBAT_KEYSTORE_BASE64"
+          [ -n "$KP" ] || miss="$miss secret:NAVBAT_KEYSTORE_PASSWORD"
+          [ -n "$KA" ] || miss="$miss secret:NAVBAT_KEY_ALIAS"
+          case "${{ vars.API_URL }}" in http://*) miss="$miss API_URL-must-be-https";; esac
+          [ -z "$miss" ] || { echo "::error::Missing:$miss"; exit 1; }
+          echo "versionCode=$NAVBAT_VERSION_CODE versionName=${NAVBAT_VERSION_NAME#v}"
+          echo "NAVBAT_VERSION_NAME=${NAVBAT_VERSION_NAME#v}" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - run: npm ci
+
+      - name: Build web app
+        env:
+          VITE_DEMO: "false"
+          VITE_STORE: play
+          VITE_API_URL: ${{ vars.API_URL }}
+          VITE_BOT_USERNAME: ${{ vars.BOT_USERNAME }}
+        run: npm run build
+
+      - run: npx cap sync android
+
+      - name: Build signed AAB and APK
+        working-directory: web/android
+        env:
+          KS: ${{ secrets.NAVBAT_KEYSTORE_BASE64 }}
+          NAVBAT_KEYSTORE_PASSWORD: ${{ secrets.NAVBAT_KEYSTORE_PASSWORD }}
+          NAVBAT_KEY_ALIAS: ${{ secrets.NAVBAT_KEY_ALIAS }}
+          NAVBAT_KEY_PASSWORD: ${{ secrets.NAVBAT_KEY_PASSWORD || secrets.NAVBAT_KEYSTORE_PASSWORD }}
+        run: |
+          export NAVBAT_KEYSTORE_FILE="$RUNNER_TEMP/upload.jks"
+          echo "$KS" | base64 -d > "$NAVBAT_KEYSTORE_FILE"
+          chmod +x gradlew
+          ./gradlew --no-daemon bundleRelease assembleRelease
+          rm -f "$NAVBAT_KEYSTORE_FILE"
+
+      - name: Verify signatures
+        working-directory: web/android/app/build/outputs
+        run: |
+          jarsigner -verify bundle/release/app-release.aab | tail -1
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs apk/release/app-release.apk | head -3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: navbat-release-${{ env.NAVBAT_VERSION_NAME }}-${{ github.run_number }}
+          path: |
+            web/android/app/build/outputs/bundle/release/app-release.aab
+            web/android/app/build/outputs/apk/release/app-release.apk
+            web/android/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+
+      - name: Publish to apk-builds branch
+        working-directory: .
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          out="$RUNNER_TEMP/apk-builds"
+          git clone -q --depth 1 --branch apk-builds "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$out" 2>/dev/null \
+            || { mkdir -p "$out" && git -C "$out" init -q -b apk-builds; }
+          o=web/android/app/build/outputs
+          cp $o/bundle/release/app-release.aab "$out/navbat-release.aab"
+          cp $o/apk/release/app-release.apk "$out/navbat-release.apk"
+          cp $o/mapping/release/mapping.txt "$out/navbat-release-mapping.txt" 2>/dev/null || true
+          echo "versionCode=$NAVBAT_VERSION_CODE versionName=$NAVBAT_VERSION_NAME commit=${GITHUB_SHA::7}" > "$out/navbat-release.txt"
+          cd "$out"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "release $NAVBAT_VERSION_NAME ($NAVBAT_VERSION_CODE) from ${GITHUB_SHA::7}" || exit 0
+          git push -q "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:apk-builds

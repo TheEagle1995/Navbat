@@ -595,3 +595,15 @@ button.scard:active { transform: scale(0.995); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* Play plans, legal links */
+.paysel.seg { margin-bottom: 12px; }
+.plans.tiers { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+.plan:disabled { opacity: .45; }
+.plan em.off { background: var(--paper); color: var(--mute); box-shadow: inset 0 0 0 1px var(--line); }
+.playnote { margin-top: 10px; text-align: center; line-height: 1.45; }
+.playnote .linkish + .linkish { margin-left: 14px; }
+.playlinks { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
+.linkish { padding: 6px 0; background: none; color: var(--mute); font: inherit; font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.linkish.danger { color: var(--red); }
+.account-legal { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 10px 0 2px; border-top: 1px solid var(--line); }

@@ -57,7 +57,7 @@ jobs:
 
       - name: Build APK
         working-directory: web/android
-        run: chmod +x gradlew && ./gradlew --no-daemon assembleDebug
+        run: chmod +x gradlew && ./gradlew --no-daemon assembleDebug assembleRelease # release (unsigned) checks R8 too
 
       - uses: actions/upload-artifact@v4
         with:

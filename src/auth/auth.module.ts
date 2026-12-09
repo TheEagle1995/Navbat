@@ -1,4 +1,5 @@
 import { Body, ConflictException, Controller, Delete, ForbiddenException, NotFoundException, Get, Headers, HttpCode, Injectable, Module, Patch, Post, UseGuards } from '@nestjs/common';
+import { AccountDeletionService } from './account-deletion.service';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { Throttle } from '@nestjs/throttler';
@@ -172,6 +173,7 @@ export class MeController {
     private readonly prisma: PrismaService,
     private readonly links: TelegramLinkService,
     private readonly accounts: AccountsService,
+    private readonly deletion: AccountDeletionService,
   ) {}
 
   private async view(id: string) {
@@ -209,6 +211,14 @@ export class MeController {
     return this.links.create(u.id);
   }
 
+  /** Deletes the account for good (in-app "Hisobni o'chirish" and the web page). */
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @Delete()
+  @HttpCode(204)
+  async remove(@CurrentUser() u: AuthUser): Promise<void> {
+    await this.deletion.delete(u.id);
+  }
+
   @Delete('telegram')
   async unlinkTelegram(@CurrentUser() u: AuthUser) {
     await this.accounts.unlinkTelegram(u.id);
@@ -229,7 +239,7 @@ export class MeController {
     }),
   ],
   controllers: [AuthController, MeController],
-  providers: [AuthService, SessionsService, AccountsService, OtpService, TelegramLinkService, SmsService],
+  providers: [AuthService, SessionsService, AccountsService, AccountDeletionService, OtpService, TelegramLinkService, SmsService],
   exports: [AuthService, AccountsService, TelegramLinkService, SessionsService],
 })
 export class AuthModule {}

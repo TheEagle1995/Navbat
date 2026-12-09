@@ -519,6 +519,24 @@ function route(d: Db, method: string, path: string, q: URLSearchParams, body: Bo
   // Demo: there is no bot, so linking succeeds at once.
   if (method === 'POST' && path === '/me/telegram-link') { u.telegram = true; return { url: null, linked: true }; }
   if (method === 'DELETE' && path === '/me/telegram') { u.telegram = false; return meView(); }
+  if (method === 'DELETE' && path === '/me') {
+    const owned = d.shops.filter((x) => x.ownerId === u.id).map((x) => x.id);
+    if (d.barbers.some((b) => b.shopId && owned.includes(b.shopId) && b.userId !== u.id))
+      fail(409, "Jamoangizda boshqa ustalar bor. Avval ularni jamoadan chiqaring, keyin hisobni o'chiring.", 'SHOP_HAS_TEAM');
+    const mine = d.barbers.find((b) => b.userId === u.id)?.id;
+    d.shops = d.shops.filter((x) => !owned.includes(x.id));
+    d.subs = d.subs.filter((x) => !owned.includes(x.shopId));
+    if (mine) {
+      d.bookings = d.bookings.filter((x) => x.barberId !== mine);
+      d.customers = d.customers.filter((x) => x.barberId !== mine);
+      d.barbers = d.barbers.filter((x) => x.id !== mine);
+    }
+    d.customers.forEach((c) => { if (c.userId === u.id) c.userId = null; });
+    d.waitlist = d.waitlist.filter((w) => w.userId !== u.id);
+    d.users = d.users.filter((x) => x.id !== u.id);
+    save();
+    return undefined;
+  }
 
   /* ----- public barbers ----- */
   if (method === 'GET' && path === '/barbers') {

@@ -1,7 +1,9 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, Shop } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { GooglePlayClient, PlayTokenError } from './google-play.client';
+import { paidUntilFromPlay, PLAY_TIERS, playAccountId, PlayState, readPlay, readRtdn, RtdnPush, smallestTier, tierFor } from './play';
 import { DAY_MS, extendPaidUntil, isPeriod, PERIOD_OPTIONS, PricingConfig, proState, quote, shrinkPaidUntil } from './plans';
 
 type Tx = Prisma.TransactionClient;
@@ -9,10 +11,18 @@ export type OnlineProvider = 'PAYME' | 'CLICK';
 
 @Injectable()
 export class BillingService {
+  private readonly log = new Logger(BillingService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
+    private readonly play: GooglePlayClient,
   ) {}
+
+  /** The account id the Play app sends with purchases for this shop. */
+  playAccountId(shopId: string): string {
+    return playAccountId(shopId, this.config.getOrThrow<string>('JWT_SECRET'));
+  }
 
   pricing(): PricingConfig {
     const n = (k: string, d: number) => {
@@ -71,6 +81,7 @@ export class BillingService {
       daysLeft: state.daysLeft,
       trialEndsAt: shop.subscription?.trialEndsAt ?? null,
       paidUntil: shop.subscription?.paidUntil ?? null,
+      seatsLimit: shop.subscription?.seatsLimit ?? null,
       isOwner: shop.ownerId === userId,
     };
     if (shop.ownerId !== userId) return { ...base, options: [], payments: [], paymentsEnabled: false, providers: [] };
@@ -89,7 +100,108 @@ export class BillingService {
       payments,
       providers: this.providers(),
       paymentsEnabled: this.providers().length > 0,
+      play: {
+        enabled: this.play.enabled(),
+        accountId: this.playAccountId(shop.id),
+        products: PLAY_TIERS.map((t) => ({ productId: t.productId, seats: t.seats, fits: t.seats >= barbers })),
+        suggested: smallestTier(barbers).productId,
+        current: shop.subscription?.googlePurchaseToken
+          ? { productId: shop.subscription.googleProductId, state: shop.subscription.googleState, purchaseToken: shop.subscription.googlePurchaseToken }
+          : null,
+      },
     };
+  }
+
+  /**
+   * The Play app reports a purchase. The token is checked with Google (never trusted as sent),
+   * must belong to this shop (account id) and to no other shop, then Pro follows Play's expiry
+   * and the purchase is acknowledged (Google refunds unacknowledged ones after three days).
+   */
+  async applyGoogle(userId: string, productId: string, purchaseToken: string) {
+    if (!this.play.enabled()) throw new ServiceUnavailableException("Google Play to'lovi serverda hali sozlanmagan");
+    if (!tierFor(productId)) throw new BadRequestException("Noma'lum tarif");
+    const shop = await this.ownedShop(userId);
+    let state: PlayState;
+    try {
+      state = readPlay(await this.play.getSubscription(purchaseToken));
+    } catch (e) {
+      if (e instanceof PlayTokenError) throw new BadRequestException("Xarid Google Play'da topilmadi");
+      throw e;
+    }
+    if (state.accountId && state.accountId !== this.playAccountId(shop.id)) throw new ForbiddenException('Bu xarid boshqa sartaroshxonaga tegishli');
+    const other = await this.prisma.subscription.findFirst({ where: { googlePurchaseToken: purchaseToken, shopId: { not: shop.id } } });
+    if (other) throw new ConflictException('Bu xarid boshqa sartaroshxonaga tegishli');
+    await this.syncGoogle(shop.id, purchaseToken, state, userId);
+    if (state.active && !state.acknowledged && state.productId) await this.play.acknowledge(state.productId, purchaseToken);
+    return this.overview(userId);
+  }
+
+  /**
+   * Google's real-time notification (renewal, cancel, refund, hold...). The message only names
+   * the token; its state is always read back from Google. A purchase the app never reported
+   * (it closed mid-flow) is matched to its shop by the account id.
+   */
+  async handleRtdn(body: RtdnPush): Promise<void> {
+    const n = readRtdn(body);
+    if (!n || !this.play.enabled() || n.packageName !== this.play.packageName) return;
+    let state: PlayState;
+    try {
+      state = readPlay(await this.play.getSubscription(n.purchaseToken));
+    } catch (e) {
+      if (e instanceof PlayTokenError) return;
+      throw e;
+    }
+    const tokens = [n.purchaseToken, state.linkedPurchaseToken].filter((x): x is string => !!x);
+    let shopId = (await this.prisma.subscription.findFirst({ where: { googlePurchaseToken: { in: tokens } }, select: { shopId: true } }))?.shopId;
+    if (!shopId && state.accountId) {
+      const shops = await this.prisma.shop.findMany({ select: { id: true } });
+      shopId = shops.find((x) => this.playAccountId(x.id) === state.accountId)?.id;
+    }
+    if (!shopId) {
+      this.log.warn(`RTDN for an unknown purchase (${n.subscriptionId}, type ${n.type})`);
+      return;
+    }
+    await this.syncGoogle(shopId, n.purchaseToken, state, null);
+    if (state.active && !state.acknowledged && state.productId) await this.play.acknowledge(state.productId, n.purchaseToken);
+  }
+
+  /** Mirrors one Play purchase into the shop's subscription; each new order is a Payment row. */
+  private async syncGoogle(shopId: string, purchaseToken: string, s: PlayState, userId: string | null) {
+    const tier = s.productId ? tierFor(s.productId) : null;
+    await this.prisma.$transaction(async (tx) => {
+      const sub = await tx.subscription.findUnique({ where: { shopId } });
+      // A newer token for the same shop (upgrade/resubscribe) replaces the old one; an old
+      // token's late notification must not overwrite the newer purchase.
+      if (sub?.googlePurchaseToken && sub.googlePurchaseToken !== purchaseToken && s.linkedPurchaseToken !== sub.googlePurchaseToken && !s.active) return;
+      const data = {
+        googlePurchaseToken: purchaseToken,
+        googleProductId: s.productId,
+        googleState: s.state,
+        seatsLimit: tier?.seats ?? sub?.seatsLimit ?? null,
+        paidUntil: paidUntilFromPlay(sub?.paidUntil ?? null, s),
+      };
+      await tx.subscription.upsert({ where: { shopId }, update: data, create: { shopId, ...data } });
+      if (s.active && s.latestOrderId) {
+        const seen = await tx.payment.findUnique({ where: { providerTxnId: s.latestOrderId.slice(0, 64) } });
+        if (!seen) {
+          const owner = userId ?? (await tx.shop.findUniqueOrThrow({ where: { id: shopId }, select: { ownerId: true } })).ownerId;
+          await tx.payment.create({
+            data: {
+              shopId,
+              createdById: owner,
+              provider: 'GOOGLE_PLAY',
+              months: s.months,
+              seats: tier?.seats ?? 0,
+              // Play pays out in its own currency after its fee; the price is in Play Console.
+              amountUzs: 0,
+              status: 'PAID',
+              paidAt: new Date(),
+              providerTxnId: s.latestOrderId.slice(0, 64),
+            },
+          });
+        }
+      }
+    });
   }
 
   /** Creates a pending order and the provider's checkout link for it. */
@@ -144,7 +256,8 @@ export class BillingService {
   async applyPaid(tx: Tx, shopId: string, months: number): Promise<void> {
     const sub = await tx.subscription.findUnique({ where: { shopId } });
     const paidUntil = extendPaidUntil(sub, months);
-    await tx.subscription.upsert({ where: { shopId }, update: { paidUntil }, create: { shopId, paidUntil } });
+    // Paid per seat outside Play: no fixed team size.
+    await tx.subscription.upsert({ where: { shopId }, update: { paidUntil, seatsLimit: null }, create: { shopId, paidUntil } });
   }
 
   /** Refund after perform: the months are taken back. */

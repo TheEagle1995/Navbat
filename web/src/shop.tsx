@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, ApiError, DEMO, errMsg, PayProvider, ProQuote, ShopDay, ShopView, SubscriptionView } from './api';
+import { api, ApiError, DEMO, errMsg, legalUrl, PayProvider, ProQuote, ShopDay, ShopView, SubscriptionView } from './api';
 import { addDays, dateKeyOf, dayShort, durLabel, hm, minutesOf, money, moneyShort } from './lib';
 import { haptic, tg } from './telegram';
 import { Avatar, DayStrip, Empty, Icon, QueryError, Skeletons, useUi } from './ui';
 import { Plan } from './barber';
-import { t, tk } from './i18n';
+import { getLang, t, tk } from './i18n';
 import { onBack as onAndroidBack } from './native';
+import { openPlaySubscriptions, playBilling, playCode, PlayProduct, playProducts, playPurchase, PlayPurchase, playRestore, recurring } from './billing';
+import { openExternal } from './account';
 
 const num = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -212,7 +214,7 @@ function SubscriptionSheet({ close }: { close: () => void }) {
       <div className="prohero">
         <span className="badge">NAVBAT PRO</span>
         <h2>{t('Butun sartaroshxona bitta jadvalda')}</h2>
-        <p>{statusLine}{s.pricePerSeatUzs != null ? ` · ${money(s.pricePerSeatUzs)} / ${t('usta')} / ${t('oy')}` : ''}</p>
+        <p>{statusLine}{s.pricePerSeatUzs != null && !playBilling() ? ` · ${money(s.pricePerSeatUzs)} / ${t('usta')} / ${t('oy')}` : ''}</p>
       </div>
       <ul className="feats">
         <li><Icon name="check" />{t('Har bir ustaning kuni va tushumi bir ekranda')}</li>
@@ -222,6 +224,8 @@ function SubscriptionSheet({ close }: { close: () => void }) {
       </ul>
       {!s.isOwner ? (
         <p className="muted">{t("Obunani sartaroshxona egasi boshqaradi.")}</p>
+      ) : playBilling() ? (
+        <PlayPlans s={s} done={done} />
       ) : (
         <>
           <fieldset>
@@ -266,13 +270,152 @@ function SubscriptionSheet({ close }: { close: () => void }) {
               <div className="grp">{t("To'lovlar")}</div>
               <div className="sum">
                 {s.payments.map((p) => (
-                  <div className="r" key={p.id}><span>{fmtDate(p.paidAt)}, {t('{n} oy', { n: p.months })}</span><b className="num">{money(p.amountUzs)}</b></div>
+                  <div className="r" key={p.id}><span>{fmtDate(p.paidAt)}, {t('{n} oy', { n: p.months })}</span><b className="num">{p.provider === 'GOOGLE_PLAY' ? 'Google Play' : money(p.amountUzs)}</b></div>
                 ))}
               </div>
             </>
           )}
           {DEMO && <DemoExpire close={close} />}
         </>
+      )}
+    </>
+  );
+}
+
+const PLAY_LIVE = new Set(['SUBSCRIPTION_STATE_ACTIVE', 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD', 'SUBSCRIPTION_STATE_CANCELED']);
+
+/** Pro through Google Play: fixed team sizes, monthly or yearly, prices from Play in the user's currency. */
+function PlayPlans({ s, done }: { s: SubscriptionView; done: () => void }) {
+  const play = s.play;
+  const ids = play?.products.map((p) => p.productId) ?? [];
+  const products = useQuery({ queryKey: ['playProducts', ids.join()], queryFn: () => playProducts(ids), enabled: !!play?.enabled, staleTime: 10 * 60_000 });
+  const [cycle, setCycle] = useState<'monthly' | 'yearly'>('monthly');
+  const current = play?.current && PLAY_LIVE.has(play.current.state ?? '') ? play.current : null;
+  const [pick, setPick] = useState<string>(play?.suggested ?? '');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ kind: 'err' | 'info'; text: string } | null>(null);
+
+  if (!play) return null;
+  if (!play.enabled) return <p className="note-box">{t("Google Play orqali to'lov hali sozlanmagan. Keyinroq urinib ko'ring.")}</p>;
+  if (products.isLoading) return <Skeletons n={2} />;
+  if (products.error) return <QueryError error={products.error} retry={() => products.refetch()} />;
+
+  const byId = new Map<string, PlayProduct>((products.data ?? []).map((p) => [p.productId, p]));
+  const offerOf = (productId: string) => byId.get(productId)?.offers.find((o) => o.basePlanId === cycle && !o.offerId) ?? byId.get(productId)?.offers.find((o) => o.basePlanId === cycle);
+  const tiers = play.products.filter((p) => byId.has(p.productId));
+  const chosen = tiers.find((x) => x.productId === pick);
+  const chosenOffer = chosen ? offerOf(chosen.productId) : undefined;
+  const isCurrent = !!current && current.productId === pick;
+
+  const report = async (list: PlayPurchase[], fromRestore: boolean) => {
+    const mine = list.filter((p) => !p.accountId || p.accountId === play.accountId);
+    const bought = mine.filter((p) => p.state === 'PURCHASED');
+    if (bought.length) {
+      for (const p of bought) {
+        const productId = p.products.find((id) => ids.includes(id));
+        if (productId) await api.subscription.google(productId, p.purchaseToken);
+      }
+      done();
+      return;
+    }
+    if (mine.some((p) => p.state === 'PENDING')) setMsg({ kind: 'info', text: t("To'lov Google Play'da tasdiqlanishini kutmoqda. Tasdiqlangach, Pro o'zi yoqiladi.") });
+    else if (fromRestore) setMsg({ kind: 'info', text: t("Bu Google hisobida Navbat Pro obunasi topilmadi.") });
+  };
+
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await fn();
+    } catch (e) {
+      const code = playCode(e);
+      if (code === 'CANCELLED') return;
+      if (code === 'ALREADY_OWNED') {
+        try {
+          await report(await playRestore(), true);
+        } catch (e2) {
+          setMsg({ kind: 'err', text: errMsg(e2) });
+        }
+        return;
+      }
+      const text =
+        code === 'NETWORK' ? t("Internet aloqasini tekshiring va qayta urinib ko'ring.")
+        : code === 'UNAVAILABLE' ? t("Google Play hozir ishlamayapti. Play Market yangilanganini tekshiring.")
+        : code === 'ITEM_UNAVAILABLE' ? t("Bu reja hozir sotuvda yo'q.")
+        : e instanceof ApiError ? errMsg(e)
+        : t("Xarid amalga oshmadi. Qayta urinib ko'ring.");
+      setMsg({ kind: 'err', text });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const buy = () =>
+    run(async () => {
+      if (!chosen || !chosenOffer) return;
+      const list = await playPurchase({
+        productId: chosen.productId,
+        offerToken: chosenOffer.offerToken,
+        accountId: play.accountId,
+        ...(current && current.productId !== chosen.productId ? { oldPurchaseToken: current.purchaseToken } : {}),
+      });
+      await report(list, false);
+    });
+  const restore = () => run(async () => report(await playRestore(), true));
+  const per = cycle === 'yearly' ? t('yil') : t('oy');
+  const terms = legalUrl('/terms', getLang());
+  const privacy = legalUrl('/privacy', getLang());
+
+  return (
+    <>
+      {tiers.length === 0 ? (
+        <p className="note-box">{t("Google Play'dan narxlarni olib bo'lmadi. Play Market'ga kirganingizni tekshiring.")}</p>
+      ) : (
+        <>
+          <div className="paysel seg" role="radiogroup" aria-label={t("Muddat")}>
+            {(['monthly', 'yearly'] as const).map((c) => (
+              <button key={c} type="button" role="radio" aria-checked={cycle === c} aria-pressed={cycle === c} onClick={() => setCycle(c)}>
+                {c === 'monthly' ? t('Har oy') : t('Har yil')}
+              </button>
+            ))}
+          </div>
+          <fieldset>
+            <legend>{t("Jamoa hajmi")}{s.barbers != null ? ` · ${t('hozir {n} usta', { n: s.barbers })}` : ''}</legend>
+            <div className="plans tiers">
+              {tiers.map((x) => {
+                const ph = (() => { const o = offerOf(x.productId); return o ? recurring(o) : undefined; })();
+                return (
+                  <button key={x.productId} type="button" className="plan" aria-pressed={pick === x.productId} disabled={!x.fits || !ph} onClick={() => setPick(x.productId)}>
+                    <span className="plan-m">{t('{n} tagacha usta', { n: x.seats })}</span>
+                    <b className="num">{ph?.price ?? '—'}</b>
+                    <small>{ph ? `/ ${per}` : t("Sotuvda yo'q")}</small>
+                    {current?.productId === x.productId ? <em>{t('Hozirgi')}</em> : !x.fits ? <em className="off">{t('Kichik')}</em> : null}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+          {msg && <p className={msg.kind === 'err' ? 'err' : 'note-box'} role={msg.kind === 'err' ? 'alert' : 'status'}>{msg.text}</p>}
+          <button type="button" className="cta accent center" disabled={busy || !chosenOffer || isCurrent} onClick={buy}>
+            {isCurrent ? t('Hozirgi rejangiz') : current ? t("Rejani o'zgartirish") : t("Obuna bo'lish")}
+            {!isCurrent && chosenOffer ? `, ${recurring(chosenOffer)?.price ?? ''} / ${per}` : ''}
+          </button>
+          <p className="muted small playnote">
+            {cycle === 'yearly'
+              ? t("Obuna Google Play hisobingizdan to'lanadi va har yili avtomatik yangilanadi. Google Play → To'lovlar va obunalar bo'limida istalgan vaqtda bekor qilishingiz mumkin.")
+              : t("Obuna Google Play hisobingizdan to'lanadi va har oy avtomatik yangilanadi. Google Play → To'lovlar va obunalar bo'limida istalgan vaqtda bekor qilishingiz mumkin.")}
+          </p>
+        </>
+      )}
+      <div className="playlinks">
+        <button type="button" className="mini quiet" disabled={busy} onClick={restore}>{t('Xaridni tiklash')}</button>
+        {current && <button type="button" className="mini quiet" onClick={() => openPlaySubscriptions(current.productId)}>{t('Obunani boshqarish')}</button>}
+      </div>
+      {(terms || privacy) && (
+        <p className="muted small playnote">
+          {terms && <button type="button" className="linkish" onClick={() => openExternal(terms)}>{t("Foydalanish shartlari")}</button>}
+          {privacy && <button type="button" className="linkish" onClick={() => openExternal(privacy)}>{t("Maxfiylik siyosati")}</button>}
+        </p>
       )}
     </>
   );

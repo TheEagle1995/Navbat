@@ -47,6 +47,8 @@ enum PaymentProvider {
   PAYME
   CLICK
   MANUAL
+  /// Google Play subscription: the Play build must sell digital services through Play Billing.
+  GOOGLE_PLAY
 }
 
 enum PaymentStatus {
@@ -360,6 +362,13 @@ model Subscription {
   shopId      String    @unique @db.Uuid
   trialEndsAt DateTime? @db.Timestamptz(3)
   paidUntil   DateTime? @db.Timestamptz(3)
+  /// Most barbers the plan covers; null = no limit (trial, seat-priced Payme/Click plans).
+  seatsLimit  Int?
+  /// Google Play subscription behind paidUntil, when Pro was bought in the Play app. The token
+  /// is the purchase's identity; the state mirrors Play (SUBSCRIPTION_STATE_ACTIVE, ...).
+  googlePurchaseToken String? @unique @db.VarChar(512)
+  googleProductId     String? @db.VarChar(64)
+  googleState         String? @db.VarChar(48)
   createdAt   DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
 

@@ -5,6 +5,23 @@ const BASE = (import.meta.env.VITE_API_URL as string | undefined) || '/api/v1';
 /** Test builds (VITE_DEMO=true) answer every call from an in-app demo backend, no server needed. */
 export const DEMO = import.meta.env.VITE_DEMO === 'true';
 
+/**
+ * Public pages the API serves without the /api/v1 prefix (/privacy, /terms, /delete-account), as
+ * absolute URLs to open in the browser. Null when the API has no public address (demo build).
+ */
+export function legalUrl(path: string, lang?: string): string | null {
+  let origin: string;
+  try {
+    origin = new URL(BASE, window.location.href).origin;
+  } catch {
+    return null;
+  }
+  if (DEMO || /^https?:\/\/localhost(:|$)/.test(origin) || origin.startsWith('capacitor:')) return null;
+  const u = new URL(path, origin);
+  if (lang) u.searchParams.set('lang', lang.startsWith('ru') ? 'ru' : lang.startsWith('en') ? 'en' : 'uz');
+  return u.toString();
+}
+
 export type Role = 'CLIENT' | 'BARBER' | 'OWNER' | 'ADMIN';
 export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW';
 export type BookingSource = 'ONLINE' | 'MANUAL' | 'WALK_IN';
@@ -45,9 +62,18 @@ export interface SubscriptionView {
   barbers?: number;
   pricePerSeatUzs?: number;
   options: ProQuote[];
-  payments: { id: string; months: number; seats: number; amountUzs: number; paidAt: string | null; provider: 'PAYME' | 'CLICK' | 'MANUAL' }[];
+  payments: { id: string; months: number; seats: number; amountUzs: number; paidAt: string | null; provider: 'PAYME' | 'CLICK' | 'MANUAL' | 'GOOGLE_PLAY' }[];
   paymentsEnabled: boolean;
   providers: PayProvider[];
+  /** Team size the current Play plan covers; null when paid per seat. */
+  seatsLimit?: number | null;
+  play?: {
+    enabled: boolean;
+    accountId: string;
+    products: { productId: string; seats: number; fits: boolean }[];
+    suggested: string;
+    current: { productId: string | null; state: string | null; purchaseToken: string } | null;
+  };
 }
 export interface Shop {
   name: string;
@@ -384,6 +410,7 @@ export const api = {
   },
   me: () => req<Me>('GET', '/me'),
   updateMe: (b: { name?: string; locale?: Lang }) => req<Me>('PATCH', '/me', b),
+  deleteMe: () => req<void>('DELETE', '/me'),
   /** Opens the bot so Telegram becomes the user's notification channel. */
   telegramLink: () => req<{ url: string | null; expiresAt?: string; linked?: boolean }>('POST', '/me/telegram-link'),
   unlinkTelegram: () => req<Me>('DELETE', '/me/telegram'),
@@ -392,6 +419,7 @@ export const api = {
     checkout: (months: number, provider: PayProvider) =>
       req<{ paymentId: string; amountUzs: number; months: number; seats: number; checkoutUrl: string | null; paid?: boolean }>('POST', '/me/shop/subscription/checkout', { months, provider }),
     payment: (id: string) => req<{ id: string; status: 'PENDING' | 'PAID' | 'CANCELLED' }>('GET', `/me/shop/subscription/payments/${id}`),
+    google: (productId: string, purchaseToken: string) => req<SubscriptionView>('POST', '/me/shop/subscription/google', { productId, purchaseToken }),
   },
   barbers: {
     list: (q?: string) => req<BarberListItem[]>('GET', `/barbers${qs({ q })}`),

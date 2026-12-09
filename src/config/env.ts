@@ -12,6 +12,9 @@ export function validateEnv(env: Record<string, unknown>): Record<string, unknow
   if (env.NODE_ENV === 'production' && env.PAYME_MERCHANT_ID && String(env.PAYME_KEY ?? '').length < 8) {
     throw new Error('PAYME_KEY is required when PAYME_MERCHANT_ID is set');
   }
+  if (env.NODE_ENV === 'production' && env.GOOGLE_PLAY_SERVICE_ACCOUNT && String(env.GOOGLE_RTDN_TOKEN ?? '').length < 16) {
+    throw new Error('GOOGLE_RTDN_TOKEN (16+ chars) is required when GOOGLE_PLAY_SERVICE_ACCOUNT is set');
+  }
   if (env.NODE_ENV === 'production' && env.CLICK_SERVICE_ID && (!env.CLICK_MERCHANT_ID || String(env.CLICK_SECRET_KEY ?? '').length < 8)) {
     throw new Error('CLICK_MERCHANT_ID and CLICK_SECRET_KEY are required when CLICK_SERVICE_ID is set');
   }
