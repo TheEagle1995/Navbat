@@ -6,6 +6,7 @@ import { haptic, tg } from './telegram';
 import { Avatar, DayStrip, Empty, Icon, QueryError, Skeletons, useUi } from './ui';
 import { Plan } from './barber';
 import { t, tk } from './i18n';
+import { onBack as onAndroidBack } from './native';
 
 const num = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -596,6 +597,9 @@ function TeamMemberPlan({ id, name, onBack }: { id: string; name: string; onBack
     qc.invalidateQueries({ queryKey: ['shopDay'] });
     onBack();
   };
+  const backRef = useRef(back);
+  backRef.current = back;
+  useEffect(() => onAndroidBack(() => (backRef.current(), true)), []);
   return (
     <>
       <div className="pad" style={{ paddingBottom: 0 }}>

@@ -19,3 +19,18 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# --- Navbat release (R8) ---
+# Capacitor finds plugins and their methods by annotation and reflection, and the web view
+# calls into Java through @JavascriptInterface. Keep all of those intact.
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keep class com.getcapacitor.** { *; }
+-keep @com.getcapacitor.annotation.CapacitorPlugin public class * {
+    @com.getcapacitor.PluginMethod public <methods>;
+    public <init>(...);
+}
+-keep public class * extends com.getcapacitor.Plugin { *; }
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+# Play Billing ships its own consumer rules; nothing extra is needed for it.

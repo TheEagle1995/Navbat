@@ -5,11 +5,18 @@ const config: CapacitorConfig = {
   appName: 'Navbat',
   webDir: 'dist',
   android: {
-    // The demo build talks to nothing; a real build calls the HTTPS API from VITE_API_URL.
+    // Only HTTPS: a real build calls the API from VITE_API_URL.
     allowMixedContent: false,
-    // Android 15 draws apps under the status and navigation bars. Keep the web view
-    // between them so the header and tab bar are not covered.
-    adjustMarginsForEdgeToEdge: 'auto',
+  },
+  plugins: {
+    SystemBars: {
+      // Android 15+ draws apps edge to edge. 'native' pads the web view on older WebViews and,
+      // on Chromium 140+, lets the page lay out under the bars with correct
+      // env(safe-area-inset-*) values (index.html sets viewport-fit=cover). styles.css pads
+      // the header, tab bar and sheets with those values.
+      insetsHandling: 'native',
+      initialViewportFitValueHint: 'cover',
+    },
   },
 };
 

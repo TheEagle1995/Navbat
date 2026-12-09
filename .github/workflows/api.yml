@@ -1,0 +1,32 @@
+name: API
+
+# Type-checks and tests the NestJS server on every change to it.
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "prisma/**", "package.json", "package-lock.json", "tsconfig.json", ".github/workflows/api.yml"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma validate && npx prisma generate
+        env:
+          DATABASE_URL: postgresql://u:p@localhost:5432/db
+      - name: Type-check
+        run: |
+          echo "::add-matcher::.github/matchers/tsc.json"
+          npx tsc --noEmit --pretty false
+      - name: Tests
+        run: npx vitest run --reporter=default --reporter=github-actions
+      - name: Build
+        run: npx nest build

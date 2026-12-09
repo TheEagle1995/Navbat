@@ -1,6 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, dayNum, dowShort } from './lib';
 import { t, tc } from './i18n';
+import { onBack } from './native';
 
 const ICONS: Record<string, string> = {
   calendar: '<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/>',
@@ -79,7 +80,15 @@ export function UiProvider({ children }: { children: ReactNode }) {
     sheetRef.current?.focus();
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeSheet();
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    // Android back closes the sheet first.
+    const off = onBack(() => {
+      closeSheet();
+      return true;
+    });
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      off();
+    };
   }, [sheet, closeSheet]);
 
   const api = useMemo(() => ({ openSheet, closeSheet, toast }), [openSheet, closeSheet, toast]);

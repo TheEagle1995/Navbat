@@ -1,9 +1,10 @@
 /**
  * Light / dark / follow the phone. The choice is stored on the device; "system" tracks the
  * phone setting live. The theme is a data attribute on <html>, so CSS tokens do the rest.
- * On Android the status bar is recoloured to match.
+ * On Android the system bar icons switch between dark and light to match.
  */
 import { useSyncExternalStore } from 'react';
+import { paintSystemBars } from './native';
 
 export type ThemePref = 'system' | 'light' | 'dark';
 export type Theme = 'light' | 'dark';
@@ -32,20 +33,7 @@ function paint() {
   if (typeof document === 'undefined') return;
   document.documentElement.dataset.theme = theme;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', BARS[theme]);
-  void nativeBars(theme);
-}
-
-async function nativeBars(t: Theme) {
-  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
-  if (!cap?.isNativePlatform?.()) return;
-  try {
-    const mod = await import('@capacitor/status-bar');
-    // Style.Dark = light icons (for a dark bar). Calls are not awaited as values: plugin objects are proxies.
-    await mod.StatusBar.setStyle({ style: t === 'dark' ? mod.Style.Dark : mod.Style.Light });
-    await mod.StatusBar.setBackgroundColor({ color: BARS[t] });
-  } catch {
-    /* no plugin in this build: the system bar keeps its colour */
-  }
+  paintSystemBars(theme);
 }
 
 function update() {

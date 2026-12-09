@@ -14,6 +14,24 @@ declare global {
 
 export const tg = (): TgWebApp | undefined => window.Telegram?.WebApp;
 
+/**
+ * Telegram's Mini App script is loaded only when the web build is actually opened inside
+ * Telegram (its launch hash carries tgWebAppData). The Android app never loads it, so start-up
+ * does not wait on telegram.org.
+ */
+export function loadTelegramIfNeeded(): Promise<void> {
+  const inTelegram = /tgWebAppData=/.test(window.location.hash) || /tgWebAppData=/.test(window.location.search);
+  if (!inTelegram || window.Telegram?.WebApp) return Promise.resolve();
+  return new Promise((resolve) => {
+    const s = document.createElement('script');
+    s.src = 'https://telegram.org/js/telegram-web-app.js';
+    s.onload = () => resolve();
+    s.onerror = () => resolve();
+    document.head.appendChild(s);
+    window.setTimeout(resolve, 4000);
+  });
+}
+
 export function initTelegram(): string | null {
   const w = tg();
   if (!w?.initData) return null;

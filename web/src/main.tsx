@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './App';
 import { ApiError } from './api';
 import { AuthProvider } from './auth';
+import { initNative } from './native';
+import { loadTelegramIfNeeded } from './telegram';
 import '@fontsource-variable/manrope/index.css';
 import './theme';
 import './styles.css';
@@ -18,7 +20,9 @@ const qc = new QueryClient({
   },
 });
 
-createRoot(document.getElementById('root')!).render(
+initNative();
+
+void loadTelegramIfNeeded().then(() => createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <QueryClientProvider client={qc}>
       <AuthProvider>
@@ -26,4 +30,4 @@ createRoot(document.getElementById('root')!).render(
       </AuthProvider>
     </QueryClientProvider>
   </React.StrictMode>,
-);
+));

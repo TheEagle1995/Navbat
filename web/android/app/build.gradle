@@ -1,26 +1,55 @@
 apply plugin: 'com.android.application'
 
+// Release signing comes from the environment (CI secrets) or android/keystore.properties
+// locally; neither is committed. Without them the release build is left unsigned.
+def keystoreProps = new Properties()
+def keystorePropsFile = rootProject.file('keystore.properties')
+if (keystorePropsFile.exists()) keystorePropsFile.withInputStream { keystoreProps.load(it) }
+def signingValue = { String env, String prop -> System.getenv(env) ?: keystoreProps.getProperty(prop) }
+def releaseStoreFile = signingValue('NAVBAT_KEYSTORE_FILE', 'storeFile')
+
+// versionCode must grow with every upload to Play; CI passes the run number.
+def ciVersionCode = (System.getenv('NAVBAT_VERSION_CODE') ?: '1') as Integer
+def ciVersionName = System.getenv('NAVBAT_VERSION_NAME') ?: '1.0.0'
+
 android {
-    namespace "uz.navbat.app"
-    compileSdk rootProject.ext.compileSdkVersion
+    namespace = "uz.navbat.app"
+    compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "uz.navbat.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode ciVersionCode
+        versionName ciVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
-            ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        release {
+            if (releaseStoreFile) {
+                storeFile = file(releaseStoreFile)
+                storePassword = signingValue('NAVBAT_KEYSTORE_PASSWORD', 'storePassword')
+                keyAlias = signingValue('NAVBAT_KEY_ALIAS', 'keyAlias')
+                keyPassword = signingValue('NAVBAT_KEY_PASSWORD', 'keyPassword')
+            }
         }
     }
     buildTypes {
         release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (releaseStoreFile) signingConfig = signingConfigs.release
         }
+    }
+    bundle {
+        // One app bundle for every language: the app switches language itself, so all
+        // string resources must stay in every install.
+        language { enableSplit = false }
     }
 }
 
@@ -35,6 +64,8 @@ dependencies {
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    // Google Play Billing: Pro is sold as a Play subscription in the Play build.
+    implementation "com.android.billingclient:billing:8.0.0"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, BookingView } from './api';
 import { ProfileScreen } from './account';
@@ -8,6 +8,7 @@ import { ProBadge, ShopTab } from './shop';
 import { Customers, Plan, Settings, Week } from './barber';
 import { Icon, QueryError, Skeletons, UiProvider, useUi } from './ui';
 import { t } from './i18n';
+import { onBack } from './native';
 
 type Mode = 'client' | 'barber';
 type ClientTab = 'find' | 'mine' | 'profile';
@@ -82,8 +83,22 @@ function Shell() {
   const goFind = () => { setOpenId(null); setMove(undefined); setCTab('find'); };
   const asClient = mode === 'client';
 
+  // Android back: a barber profile returns to the list, any other tab returns to the first one.
+  const nav = useRef({ asClient, openId, cTab, bTab });
+  nav.current = { asClient, openId, cTab, bTab };
+  useEffect(
+    () =>
+      onBack(() => {
+        const n = nav.current;
+        if (n.asClient && n.openId) { setOpenId(null); setMove(undefined); return true; }
+        if (n.asClient && n.cTab !== 'find') { setCTab('find'); return true; }
+        if (!n.asClient && n.bTab !== 'plan') { setBTab('plan'); return true; }
+        return false;
+      }),
+    [],
+  );
+
   // The team tab is also a way into Pro, so it always carries a small PRO tag.
-  const shop = useQuery({ queryKey: ['shop'], queryFn: api.shop.mine, enabled: isBarber && !asClient });
   const tabs: { id: string; label: string; icon: string; pro?: boolean }[] = asClient
     ? [{ id: 'find', label: t("Sartaroshlar"), icon: 'search' }, { id: 'mine', label: t("Navbatlarim"), icon: 'ticket' }, { id: 'profile', label: t("Profil"), icon: 'user' }]
     : [
