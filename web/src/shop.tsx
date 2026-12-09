@@ -49,6 +49,71 @@ function ProBanner({ shop }: { shop: ShopView }) {
   );
 }
 
+/**
+ * "PRO" next to the app name: the way into Pro from anywhere. Amber once the shop has Pro
+ * (trial or paid). The owner goes straight to the subscription; others see what Pro gives and
+ * how to get it.
+ */
+export function ProBadge() {
+  const { openSheet } = useUi();
+  const shop = useQuery({ queryKey: ['shop'], queryFn: api.shop.mine });
+  const on = shop.data?.pro.status === 'ACTIVE' || shop.data?.pro.status === 'TRIALING';
+  const open = () =>
+    shop.data?.role === 'owner'
+      ? openSheet((close) => <SubscriptionSheet close={close} />)
+      : openSheet((close) => <ProInfoSheet close={close} />);
+  return (
+    <button type="button" className={`probadge ${on ? 'on' : ''}`} onClick={open} aria-label={on ? t('Navbat Pro faol') : t("Pro'ga o'tish")}>
+      {!on && <Icon name="plus" />}PRO
+    </button>
+  );
+}
+
+/** Pro explained for barbers who are not a shop owner: start a shop (14 days free) or ask the owner. */
+function ProInfoSheet({ close }: { close: () => void }) {
+  const { openSheet } = useUi();
+  const shop = useQuery({ queryKey: ['shop'], queryFn: api.shop.mine });
+  const member = shop.data && shop.data.role !== 'owner';
+  const p = shop.data?.pro;
+  return (
+    <>
+      <div className="prohero">
+        <span className="badge">NAVBAT PRO</span>
+        <h2>{t('Butun sartaroshxona bitta jadvalda')}</h2>
+        <p>
+          {member && p
+            ? p.status === 'ACTIVE'
+              ? t('Pro faol, {date} gacha', { date: fmtDate(p.activeUntil) })
+              : p.status === 'TRIALING'
+                ? t('Pro sinov: {n} kun qoldi', { n: p.daysLeft })
+                : t('Pro obuna tugagan')
+            : t('Birinchi 14 kun bepul, keyin {price} / usta / oy', { price: money(59000) })}
+        </p>
+      </div>
+      <ul className="feats">
+        <li><Icon name="check" />{t('Har bir ustaning kuni va tushumi bir ekranda')}</li>
+        <li><Icon name="check" />{t('Ega har bir usta nomidan navbat yoza oladi')}</li>
+        <li><Icon name="check" />{t('Tushum, kelmaganlar va yangi mijozlar statistikasi')}</li>
+        <li><Icon name="check" />{t('Ustalarni kod orqali jamoaga taklif qilish')}</li>
+      </ul>
+      {member ? (
+        <>
+          <p className="muted" style={{ marginBottom: 14 }}>{t('Obunani sartaroshxona egasi boshqaradi.')}</p>
+          <button type="button" className="cta center" onClick={close}>{t('Tushunarli')}</button>
+        </>
+      ) : (
+        <div className="stack">
+          <button type="button" className="cta accent center" onClick={() => { close(); openSheet((c) => <CreateShopSheet close={c} />); }}>
+            {t('Sartaroshxona yaratish')} <small>· {t('14 kun bepul')}</small>
+          </button>
+          <button type="button" className="cta ghost center" onClick={() => { close(); openSheet((c) => <JoinSheet close={c} />); }}>{t("Kod bilan qo'shilish")}</button>
+          <p className="muted small" style={{ textAlign: 'center' }}>{t("O'z rejangiz va mijozlaringiz Pro'siz ham ishlayveradi.")}</p>
+        </div>
+      )}
+    </>
+  );
+}
+
 /** Shown in place of a team feature when the shop has no active Pro. */
 function Paywall({ compact = false }: { compact?: boolean }) {
   const { openSheet } = useUi();

@@ -4,7 +4,7 @@ import { api, BookingView } from './api';
 import { ProfileScreen } from './account';
 import { useAuth } from './auth';
 import { BarberList, BarberProfile, MyBookings, RegisterBarberSheet } from './client';
-import { ShopTab } from './shop';
+import { ProBadge, ShopTab } from './shop';
 import { Customers, Plan, Settings, Week } from './barber';
 import { Icon, QueryError, Skeletons, UiProvider, useUi } from './ui';
 import { t } from './i18n';
@@ -82,16 +82,16 @@ function Shell() {
   const goFind = () => { setOpenId(null); setMove(undefined); setCTab('find'); };
   const asClient = mode === 'client';
 
-  // The team tab is for barbers in a shop; others reach it from Settings.
+  // The team tab is also a way into Pro: it carries a PRO tag until the shop has an active plan.
   const shop = useQuery({ queryKey: ['shop'], queryFn: api.shop.mine, enabled: isBarber && !asClient });
-  const showTeam = !!shop.data || bTab === 'team';
-  const tabs: { id: string; label: string; icon: string }[] = asClient
+  const proOn = shop.data?.pro.status === 'ACTIVE' || shop.data?.pro.status === 'TRIALING';
+  const tabs: { id: string; label: string; icon: string; pro?: boolean }[] = asClient
     ? [{ id: 'find', label: t("Sartaroshlar"), icon: 'search' }, { id: 'mine', label: t("Navbatlarim"), icon: 'ticket' }, { id: 'profile', label: t("Profil"), icon: 'user' }]
     : [
         { id: 'plan', label: t("Bugun"), icon: 'clock' },
         { id: 'week', label: t("Hafta"), icon: 'calendar' },
         { id: 'customers', label: t("Mijozlar"), icon: 'users' },
-        ...(showTeam ? [{ id: 'team', label: t("Jamoa"), icon: 'store' }] : []),
+        { id: 'team', label: t("Jamoa"), icon: 'store', pro: !proOn },
         { id: 'settings', label: t("Sozlamalar"), icon: 'cog' },
       ];
   const current = asClient ? cTab : bTab;
@@ -103,7 +103,10 @@ function Shell() {
   return (
     <>
       <header className="top">
-        <div className="logo"><i aria-hidden="true" />Navbat</div>
+        <div className="brand">
+          <div className="logo"><i aria-hidden="true" />Navbat</div>
+          {isBarber && !asClient && <ProBadge />}
+        </div>
         {isBarber && (
           <div className="seg" role="group" aria-label={t("Rejim")}>
             <button type="button" aria-pressed={mode === 'barber'} onClick={() => setMode('barber')}>{t("Sartarosh")}</button>
@@ -131,7 +134,7 @@ function Shell() {
       <nav id="tabs" aria-label={t("Asosiy menyu")}>
         {tabs.map((t) => (
           <button key={t.id} type="button" aria-current={current === t.id ? 'page' : undefined} onClick={() => select(t.id)}>
-            <Icon name={t.icon} /><span>{t.label}</span>
+            <span className="tabic"><Icon name={t.icon} />{t.pro && <em>PRO</em>}</span><span>{t.label}</span>
           </button>
         ))}
       </nav>
