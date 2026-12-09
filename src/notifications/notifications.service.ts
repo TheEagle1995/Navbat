@@ -131,10 +131,16 @@ export class NotificationsService {
     }
   }
 
+  /** Free-form text to a barber's Telegram (the morning summary sent on request). */
+  async sendBarberText(chatId: bigint, text: string): Promise<void> {
+    await this.queue.add('barber-notice', { chatId: chatId.toString(), text }, { attempts: 3, backoff: { type: 'exponential', delay: 15_000 }, removeOnComplete: 500, removeOnFail: 2000 });
+  }
+
   /** Barber notices are not stored in Notification (that table is per customer); they are fire-and-retry jobs. */
   private async notifyBarber(b: BookingForNotify, kind: 'new' | 'cancelled' | 'rescheduled'): Promise<void> {
     const chatId = b.barber.user.telegramId;
     if (!chatId) return;
+    if (kind === 'cancelled' ? !b.barber.notifyCancel : !b.barber.notifyNew) return;
     await this.queue.add(
       'barber-notice',
       { chatId: chatId.toString(), text: barberNotice(kind, b.customer.name, b.startsAt, b.service.name, normLocale(b.barber.user.locale)) },

@@ -28,6 +28,10 @@ export class UpdateBarberProfileDto {
   @IsOptional() @IsIn([5, 10, 15, 20, 30]) slotStepMin?: number;
   @IsOptional() @IsInt() @Min(0) @Max(60) bufferMin?: number;
   @IsOptional() @IsBoolean() smsFallback?: boolean;
+  /** Daily Telegram summary time (local minutes); null turns it off. */
+  @IsOptional() @IsInt() @Min(0) @Max(1439) digestMin?: number | null;
+  @IsOptional() @IsBoolean() notifyNew?: boolean;
+  @IsOptional() @IsBoolean() notifyCancel?: boolean;
 }
 
 export class RangeDto {

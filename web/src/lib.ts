@@ -52,7 +52,7 @@ export const dayName = (k: string, today: string) =>
 
 export const money = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' ' + t("so'm");
 export const durLabel = (m: number) =>
-  m < 60 ? t('{n} daq', { n: m }) : m % 60 ? t('{h} s {m} daq', { h: Math.floor(m / 60), m: m % 60 }) : t('{h} s', { h: Math.floor(m / 60) });
+  m < 60 ? t('{n} daq', { n: m }) : m % 60 ? t('{h} soat {m} daq', { h: Math.floor(m / 60), m: m % 60 }) : t('{h} soat', { h: Math.floor(m / 60) });
 export const initials = (n: string) =>
   n
     .trim()

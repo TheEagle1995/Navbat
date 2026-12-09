@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launch screen: ink background with the Navbat pole in the middle. -->
+<!-- Launch screen: green background with the Navbat mark in the middle. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/ic_launcher_background"/>
     <item android:drawable="@drawable/ic_navbat_foreground" android:gravity="center" android:width="160dp" android:height="160dp"/>

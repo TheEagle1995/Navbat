@@ -15,6 +15,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { AuthModule } from '../auth/auth.module';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles, RolesGuard } from '../auth/auth.guard';
 import { CreateManualBookingDto, WalkInDto } from '../bookings/bookings.dto';
@@ -102,6 +103,24 @@ export class MeBarberController {
   @HttpCode(204)
   removeService(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.barbers.removeService(u.id, id);
+  }
+
+  /** Seven days at a glance: `from` is a local date (default today). */
+  @Get('week')
+  week(@CurrentUser() u: AuthUser, @Query('from') from?: string, @Query('barberId') as?: string) {
+    return this.barbers.week(u.id, from, as);
+  }
+
+  /** The morning Telegram summary as it reads now, and the notification settings. */
+  @Get('digest')
+  digest(@CurrentUser() u: AuthUser) {
+    return this.barbers.digest(u.id);
+  }
+
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @Post('digest/test')
+  digestTest(@CurrentUser() u: AuthUser) {
+    return this.barbers.sendDigestNow(u.id);
   }
 
   /** Daily plan. `date` is a local date, YYYY-MM-DD (Asia/Tashkent). */

@@ -5,24 +5,27 @@ import { ProfileScreen } from './account';
 import { useAuth } from './auth';
 import { BarberList, BarberProfile, MyBookings, RegisterBarberSheet } from './client';
 import { ShopTab } from './shop';
-import { Customers, Plan, Settings } from './barber';
+import { Customers, Plan, Settings, Week } from './barber';
 import { Icon, QueryError, Skeletons, UiProvider, useUi } from './ui';
 import { t } from './i18n';
 
 type Mode = 'client' | 'barber';
 type ClientTab = 'find' | 'mine' | 'profile';
-type BarberTab = 'plan' | 'customers' | 'team' | 'settings';
+type BarberTab = 'plan' | 'week' | 'customers' | 'team' | 'settings';
 
-function BarberApp({ tab, joinCode, onJoinHandled }: { tab: BarberTab; joinCode?: string; onJoinHandled: () => void }) {
+function BarberApp({ tab, go, joinCode, onJoinHandled }: { tab: BarberTab; go: (t: BarberTab) => void; joinCode?: string; onJoinHandled: () => void }) {
   if (tab === 'team') return <ShopTab joinCode={joinCode} onJoinHandled={onJoinHandled} />;
-  return <BarberWork tab={tab} />;
+  return <BarberWork tab={tab} go={go} />;
 }
 
-function BarberWork({ tab }: { tab: Exclude<BarberTab, 'team'> }) {
+function BarberWork({ tab, go }: { tab: Exclude<BarberTab, 'team'>; go: (t: BarberTab) => void }) {
   const me = useQuery({ queryKey: ['meBarber'], queryFn: () => api.barber.self() });
   if (me.isLoading) return <section className="pad"><Skeletons n={3} /></section>;
   if (me.error || !me.data) return <section className="pad"><QueryError error={me.error} retry={() => me.refetch()} /></section>;
-  return tab === 'plan' ? <Plan me={me.data} /> : tab === 'customers' ? <Customers me={me.data} /> : <Settings me={me.data} />;
+  if (tab === 'plan') return <Plan me={me.data} />;
+  if (tab === 'week') return <Week me={me.data} onOpenDay={() => go('plan')} />;
+  if (tab === 'customers') return <Customers me={me.data} />;
+  return <Settings me={me.data} onOpenTeam={() => go('team')} />;
 }
 
 /** Links from the bot (waitlist alerts) open a barber's day: ?barber=&date=&service= */
@@ -79,9 +82,18 @@ function Shell() {
   const goFind = () => { setOpenId(null); setMove(undefined); setCTab('find'); };
   const asClient = mode === 'client';
 
-  const tabs: { id: string; label: string; icon: 'calendar' | 'users' | 'sliders' | 'search' | 'ticket' | 'store' | 'user' }[] = asClient
+  // The team tab is for barbers in a shop; others reach it from Settings.
+  const shop = useQuery({ queryKey: ['shop'], queryFn: api.shop.mine, enabled: isBarber && !asClient });
+  const showTeam = !!shop.data || bTab === 'team';
+  const tabs: { id: string; label: string; icon: string }[] = asClient
     ? [{ id: 'find', label: t("Sartaroshlar"), icon: 'search' }, { id: 'mine', label: t("Navbatlarim"), icon: 'ticket' }, { id: 'profile', label: t("Profil"), icon: 'user' }]
-    : [{ id: 'plan', label: t("Reja"), icon: 'calendar' }, { id: 'customers', label: t("Mijozlar"), icon: 'users' }, { id: 'team', label: t("Jamoa"), icon: 'store' }, { id: 'settings', label: t("Sozlamalar"), icon: 'sliders' }];
+    : [
+        { id: 'plan', label: t("Bugun"), icon: 'clock' },
+        { id: 'week', label: t("Hafta"), icon: 'calendar' },
+        { id: 'customers', label: t("Mijozlar"), icon: 'users' },
+        ...(showTeam ? [{ id: 'team', label: t("Jamoa"), icon: 'store' }] : []),
+        { id: 'settings', label: t("Sozlamalar"), icon: 'cog' },
+      ];
   const current = asClient ? cTab : bTab;
   const select = (id: string) => {
     if (asClient) { setOpenId(null); setMove(undefined); setCTab(id as ClientTab); }
@@ -113,13 +125,13 @@ function Shell() {
             <MyBookings onFind={goFind} onMove={(b) => { setMove(b); setOpenId(b.barber.id); setCTab('find'); }} />
           )
         ) : (
-          <BarberApp tab={bTab} joinCode={joinCode} onJoinHandled={joinHandled} />
+          <BarberApp tab={bTab} go={setBTab} joinCode={joinCode} onJoinHandled={joinHandled} />
         )}
       </main>
       <nav id="tabs" aria-label={t("Asosiy menyu")}>
         {tabs.map((t) => (
           <button key={t.id} type="button" aria-current={current === t.id ? 'page' : undefined} onClick={() => select(t.id)}>
-            <Icon name={t.icon} />{t.label}
+            <Icon name={t.icon} /><span>{t.label}</span>
           </button>
         ))}
       </nav>

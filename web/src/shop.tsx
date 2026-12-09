@@ -145,18 +145,23 @@ function SubscriptionSheet({ close }: { close: () => void }) {
 
   return (
     <>
-      <h2>{t("Navbat Pro")}</h2>
-      <div className="sum">
-        <div className="r"><span>{t("Holat")}</span><b>{statusLine}</b></div>
-        {s.barbers != null && <div className="r"><span>{t("Ustalar")}</span><b className="num">{s.barbers}</b></div>}
-        {s.pricePerSeatUzs != null && <div className="r"><span>{t("Narx")}</span><b className="num">{money(s.pricePerSeatUzs)} / {t('usta')} / {t('oy')}</b></div>}
+      <div className="prohero">
+        <span className="badge">NAVBAT PRO</span>
+        <h2>{t('Butun sartaroshxona bitta jadvalda')}</h2>
+        <p>{statusLine}{s.pricePerSeatUzs != null ? ` · ${money(s.pricePerSeatUzs)} / ${t('usta')} / ${t('oy')}` : ''}</p>
       </div>
+      <ul className="feats">
+        <li><Icon name="check" />{t('Har bir ustaning kuni va tushumi bir ekranda')}</li>
+        <li><Icon name="check" />{t('Ega har bir usta nomidan navbat yoza oladi')}</li>
+        <li><Icon name="check" />{t('Tushum, kelmaganlar va yangi mijozlar statistikasi')}</li>
+        <li><Icon name="check" />{t('Ustalarni kod orqali jamoaga taklif qilish')}</li>
+      </ul>
       {!s.isOwner ? (
         <p className="muted">{t("Obunani sartaroshxona egasi boshqaradi.")}</p>
       ) : (
         <>
           <fieldset>
-            <legend>{t("Muddat")}</legend>
+            <legend>{t("Muddat")}{s.barbers != null ? ` · ${t('{n} usta', { n: s.barbers })}` : ''}</legend>
             <div className="plans">
               {s.options.map((o) => (
                 <button key={o.months} type="button" className="plan" aria-pressed={pick === o.months} onClick={() => setPick(o.months)}>
@@ -177,19 +182,18 @@ function SubscriptionSheet({ close }: { close: () => void }) {
             <p className="note-box">{t("Onlayn to'lov hali ulanmagan. Naqd yoki o'tkazma orqali to'lash uchun administrator bilan bog'laning.")}</p>
           ) : (
             <>
-              {s.providers.length > 1 && (
-                <fieldset>
-                  <legend>{t("To'lov usuli")}</legend>
-                  <div className="seg3" style={{ gridTemplateColumns: `repeat(${s.providers.length},1fr)` }}>
-                    {s.providers.map((p) => (
-                      <button key={p} type="button" className="chip" aria-pressed={via === p} onClick={() => setProvider(p)}>{NAMES[p]}</button>
-                    ))}
-                  </div>
-                </fieldset>
-              )}
-              <button type="button" className="cta center" disabled={pay.isPending || !chosen} onClick={() => pay.mutate(via)}>
+              <fieldset>
+                <legend>{t("To'lov usuli")}</legend>
+                <div className="paysel">
+                  {s.providers.map((p) => (
+                    <button key={p} type="button" aria-pressed={via === p} onClick={() => setProvider(p)}><i aria-hidden="true" />{NAMES[p]}</button>
+                  ))}
+                </div>
+              </fieldset>
+              <button type="button" className="cta accent center" disabled={pay.isPending || !chosen} onClick={() => pay.mutate(via)}>
                 {`${t("{provider} orqali to'lash", { provider: NAMES[via] })}${chosen ? `, ${money(chosen.amountUzs)}` : ''}`}
               </button>
+              <p className="muted small" style={{ marginTop: 8, textAlign: 'center' }}>{t("To'lov {provider} ilovasida tasdiqlanadi", { provider: NAMES[via] })}</p>
               {DEMO && <p className="muted small" style={{ marginTop: 8 }}>{t("Demo: to'lov darhol muvaffaqiyatli bo'ladi, pul yechilmaydi.")}</p>}
             </>
           )}

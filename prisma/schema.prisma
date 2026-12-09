@@ -124,6 +124,13 @@ model Barber {
   ratingCount Int      @default(0)
   /// Send SMS reminders to customers who are not on Telegram.
   smsFallback Boolean  @default(true)
+  /// Daily Telegram summary of the day's plan, minutes after local midnight; null = off.
+  digestMin    Int?
+  /// Local date (YYYY-MM-DD) the last summary went out, so each day gets one.
+  lastDigestOn String?
+  /// Telegram message to the barber when a client books / reschedules, and when one cancels.
+  notifyNew    Boolean @default(true)
+  notifyCancel Boolean @default(true)
   active      Boolean  @default(true)
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
 

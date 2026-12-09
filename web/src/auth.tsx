@@ -20,7 +20,7 @@ import {
 import { formatPhone, validPhone } from './lib';
 import { initTelegram } from './telegram';
 import { t, tk, useLang } from './i18n';
-import { LangSelect } from './lang';
+import { LangSelect, ThemeSelect } from './lang';
 
 /** Accounts created by SMS sign-in carry this name until onboarding sets the real one. */
 const PLACEHOLDER_NAME = 'Mijoz';
@@ -62,7 +62,10 @@ function Screen({ children }: { children: ReactNode }) {
       <div className="auth-in">
         <div className="auth-top">
           <Logo />
-          <LangSelect />
+          <span className="prefs">
+            <ThemeSelect />
+            <LangSelect />
+          </span>
         </div>
         {children}
       </div>

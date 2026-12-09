@@ -187,3 +187,15 @@ Ilova to'rt tilda: o'zbekcha (lotin), ўзбекча (кирилл), русск�
 - **Tekshiruv**: `npm run i18n:check` (build'ning bir qismi) har bir `t()`/`tk()` kaliti, demo va API xato xabarlari uchun ru/en tarjima borligini va `{placeholder}`lar mosligini tekshiradi; yetishmasa build to'xtaydi. Server tomonida `src/i18n/i18n.spec.ts`.
 
 Yangi matn qo'shish: kodda `t("...")` yozing, `ru.ts` va `en.ts` ga qator qo'shing; `npm run i18n:check` qolganini ko'rsatadi.
+
+## Yangi dizayn: kun daftari, hafta, mijoz odati, kunlik xulosa
+
+Dizayn tizimi `web/src/styles.css`: iliq qog'oz fon, oq kartalar, **yashil** — hozir bo'layotgan ish, **amber** — bo'sh vaqt (bugun hali topish mumkin bo'lgan pul). Shrift Manrope (kirill bilan). Yorug' / tungi / telefondagidek mavzu (`web/src/theme.ts`), Android status bar ham moslashadi (`@capacitor/status-bar`).
+
+- **Bugun** — vaqt bo'yicha ro'yxat: bajarilganlar xira, stuldagi mijoz yashil "HOZIR" kartasi (progress bilan), keyingi mijoz 15 daqiqa qolganda katta karta, bo'sh oynalar amber ("Qo'shish" va kimni taklif qilish), tanaffuslar chiziqli. Bitta "+ Navbat" tugmasi.
+- **Navbat qo'shish** — "Qanday murojaat qildi?" (qo'ng'iroq / yozdi / o'zi keldi; o'zi keldi = "Hozir"), bo'sh oyna boshlari amber, xizmat, ixtiyoriy mijoz (+998 prefiks), qaytishi kerak bo'lgan mijozlar bir bosishda.
+- **Hafta** — `GET /me/barber/week?from=` (`src/barbers/week.ts`): 7 kun bandlik chizig'i, jami navbat / bo'sh oyna, eng bo'sh kun haqida maslahat.
+- **Mijoz odati** — `src/customers/habit.ts`: 3+ tashrifdan median oraliq, sevimli xizmat, keyingi kelish sanasi. Mijoz kartasida ko'rinadi; `GET /me/barber/customers/due` — vaqti kelgan va hali yozilmagan doimiy mijozlar ("Qaytishi kerak"), qo'ng'iroq / SMS / navbat bir bosishda.
+- **Kunlik Telegram xulosa** — `src/notifications/digest.ts`: sartarosh tanlagan vaqtda (07:00–09:00) bugungi jadval va bo'sh oynalar uning tilida. Worker har 5 daqiqada `barber-digest` ishini bajaradi, har kuni bir marta (atomik claim). `GET /me/barber/digest` — namuna, `POST /me/barber/digest/test` — hozir yuborish. Yangi navbat / bekor qilish xabarlarini o'chirish mumkin.
+
+Sxemaga `Barber.digestMin`, `lastDigestOn`, `notifyNew`, `notifyCancel` qo'shilgan: `npx prisma migrate dev --name barber_digest`.

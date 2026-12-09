@@ -120,6 +120,11 @@ export interface BarberSelf {
   services: ServiceDto[];
   hours: HoursRow[];
   timeOff: TimeOffRow[];
+  /** Morning Telegram summary time (local minutes), null = off. */
+  digestMin: number | null;
+  notifyNew: boolean;
+  notifyCancel: boolean;
+  telegramLinked: boolean;
 }
 export interface CustomerRow {
   id: string;
@@ -132,8 +137,49 @@ export interface CustomerRow {
   lastVisitAt: string | null;
   reminderChannel: 'TELEGRAM' | 'SMS' | null;
 }
+export interface Habit {
+  intervalDays: number | null;
+  favorite: { serviceId: string; name: string; count: number } | null;
+  nextDueOn: string | null;
+  dueInDays: number | null;
+}
 export interface CustomerDetail extends CustomerRow {
+  telegram: boolean;
+  habit: Habit;
   history: { id: string; startsAt: string; service: string; serviceId: string }[];
+  visits: { id: string; startsAt: string; status: BookingStatus; source: BookingSource; service: string; serviceId: string }[];
+}
+export interface DueCustomer {
+  id: string;
+  name: string;
+  phone: string | null;
+  telegram: boolean;
+  lastVisitAt: string | null;
+  visitsCount: number;
+  habit: Habit;
+  suggestOn: string;
+}
+export interface WeekView {
+  from: string;
+  to: string;
+  days: {
+    date: string;
+    working: { start: number; end: number }[];
+    off: { start: number; end: number }[];
+    bookings: { startMin: number; endMin: number; status: BookingStatus }[];
+    count: number;
+    incomeUzs: number;
+    freeMin: number;
+    gaps: number;
+  }[];
+  totals: { count: number; gaps: number; daysOff: number; freeMin: number };
+}
+export interface DigestView {
+  text: string;
+  linked: boolean;
+  digestMin: number | null;
+  notifyNew: boolean;
+  notifyCancel: boolean;
 }
 
 export interface WaitlistEntryView {
@@ -383,7 +429,7 @@ export const api = {
   barber: {
     /** `as`: a team member's id, for the shop owner working their day. */
     self: (as?: string) => req<BarberSelf>('GET', `/me/barber${qs({ barberId: as })}`),
-    update: (b: Partial<Pick<BarberSelf, 'displayName' | 'bio' | 'slotStepMin' | 'bufferMin' | 'smsFallback'>>) =>
+    update: (b: Partial<Pick<BarberSelf, 'displayName' | 'bio' | 'slotStepMin' | 'bufferMin' | 'smsFallback' | 'digestMin' | 'notifyNew' | 'notifyCancel'>>) =>
       req<BarberSelf>('PATCH', '/me/barber', b),
     putHours: (days: { weekday: number; ranges: { startMin: number; endMin: number }[] }[]) =>
       req<BarberSelf & { outsideHours: { id: string; startsAt: string; customer: string }[] }>('PUT', '/me/barber/working-hours', { days }),
@@ -402,6 +448,10 @@ export const api = {
     }, as?: string) => req<BookingView>('POST', `/me/barber/bookings${qs({ barberId: as })}`, b),
     walkIn: (b: { serviceId: string; customerName?: string; phone?: string }, as?: string) =>
       req<BookingView>('POST', `/me/barber/walk-in${qs({ barberId: as })}`, b),
+    week: (from?: string, as?: string) => req<WeekView>('GET', `/me/barber/week${qs({ from, barberId: as })}`),
+    digest: () => req<DigestView>('GET', '/me/barber/digest'),
+    digestTest: () => req<{ sent: true }>('POST', '/me/barber/digest/test'),
+    due: (as?: string) => req<DueCustomer[]>('GET', `/me/barber/customers/due${qs({ barberId: as })}`),
     customers: (q?: string, as?: string) => req<CustomerRow[]>('GET', `/me/barber/customers${qs({ q, barberId: as })}`),
     customer: (id: string, as?: string) => req<CustomerDetail>('GET', `/me/barber/customers/${id}${qs({ barberId: as })}`),
     updateCustomer: (id: string, b: { notes?: string; preferredStyle?: string; name?: string }) =>

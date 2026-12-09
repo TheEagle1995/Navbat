@@ -6,9 +6,9 @@ import { formatPhone } from './lib';
 import { tg } from './telegram';
 import { Avatar, Icon, useUi } from './ui';
 import { t } from './i18n';
-import { LangSelect } from './lang';
+import { LangSelect, ThemeSelect } from './lang';
 
-function openExternal(url: string) {
+export function openExternal(url: string) {
   const w = tg();
   if (w?.openTelegramLink && url.startsWith('https://t.me/')) w.openTelegramLink(url);
   else window.open(url, '_blank', 'noopener');
@@ -50,7 +50,7 @@ function SignOutSheet({ close }: { close: () => void }) {
   );
 }
 
-function UnlinkSheet({ close }: { close: () => void }) {
+export function UnlinkSheet({ close }: { close: () => void }) {
   const qc = useQueryClient();
   const m = useMutation({
     mutationFn: api.unlinkTelegram,
@@ -73,7 +73,8 @@ function UnlinkSheet({ close }: { close: () => void }) {
 }
 
 /** Account block: name, phone, Telegram notifications and sign-out. */
-export function AccountCard() {
+/** `hideTelegram`: the barber settings have their own Telegram screen. */
+export function AccountCard({ hideTelegram = false }: { hideTelegram?: boolean }) {
   const { user } = useAuth();
   const { openSheet, toast } = useUi();
   const qc = useQueryClient();
@@ -124,7 +125,7 @@ export function AccountCard() {
         </span>
         <button type="button" className="mini" onClick={() => openSheet((close) => <NameSheet current={user.name} close={close} />)}>{t("O'zgartirish")}</button>
       </div>
-      <div className="account-row">
+      {!hideTelegram && <div className="account-row">
         <Icon name="bell" className="sm" />
         <span className="grow">
           <strong>{t("Telegram eslatmalari")}</strong>
@@ -135,8 +136,9 @@ export function AccountCard() {
         ) : (
           <button type="button" className="mini strong" disabled={link.isPending} onClick={() => link.mutate()}>{waiting ? t("Qayta ochish") : t("Ulash")}</button>
         )}
-      </div>
+      </div>}
       <LangSelect variant="row" />
+      <ThemeSelect variant="row" />
       <button type="button" className="account-out" onClick={() => openSheet((close) => <SignOutSheet close={close} />)}>{t("Hisobdan chiqish")}</button>
     </div>
   );

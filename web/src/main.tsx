@@ -4,8 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './App';
 import { ApiError } from './api';
 import { AuthProvider } from './auth';
-import '@fontsource-variable/anybody/wdth.css';
-import '@fontsource-variable/schibsted-grotesk/index.css';
+import '@fontsource-variable/manrope/index.css';
+import './theme';
 import './styles.css';
 
 const qc = new QueryClient({

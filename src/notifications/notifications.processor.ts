@@ -10,6 +10,8 @@ import { ConfigService } from '@nestjs/config';
 import { WaitlistService } from '../waitlist/waitlist.module';
 import { waitlistMessage } from './messages';
 import { normLocale, tr } from '../i18n/i18n';
+import { dateKeyOf, toLocalMinutes } from '../common/tz';
+import { loadDigest, renderDigest } from './digest';
 
 /** Runs only in the worker process (src/worker.ts). */
 @Processor(NOTIFICATIONS_QUEUE, { concurrency: 5 })
@@ -33,11 +35,51 @@ export class NotificationsProcessor extends WorkerHost {
       await this.runWaitlist(job.data.barberId!, job.data.dateKey!);
       return;
     }
+    if (job.name === 'barber-digest') {
+      await this.runDigests(new Date());
+      return;
+    }
     if (job.name === 'barber-notice') {
       await this.telegram.sendMessage(job.data.chatId!, job.data.text!);
       return;
     }
     await this.sendCustomerNotification(job.data.notificationId!);
+  }
+
+  /**
+   * Morning summaries due now. Runs every few minutes; each barber gets one a day, claimed
+   * atomically so two workers never send it twice. A summary more than an hour late (worker
+   * was down) is skipped rather than sent at an odd time.
+   */
+  async runDigests(now: Date): Promise<number> {
+    const today = dateKeyOf(now);
+    const nowMin = toLocalMinutes(now, today);
+    const due = await this.prisma.barber.findMany({
+      where: {
+        active: true,
+        digestMin: { not: null, lte: nowMin, gte: nowMin - 60 },
+        OR: [{ lastDigestOn: null }, { lastDigestOn: { not: today } }],
+        user: { telegramId: { not: null } },
+      },
+      include: { user: { select: { telegramId: true, locale: true } } },
+    });
+    let sent = 0;
+    for (const b of due) {
+      const claim = await this.prisma.barber.updateMany({
+        where: { id: b.id, OR: [{ lastDigestOn: null }, { lastDigestOn: { not: today } }] },
+        data: { lastDigestOn: today },
+      });
+      if (claim.count !== 1) continue;
+      try {
+        const day = await loadDigest(this.prisma, b.id, today, b.digestMin ?? nowMin);
+        if (!day.working.length && !day.bookings.length) continue; // day off: nothing to say
+        await this.telegram.sendMessage(b.user.telegramId!, renderDigest(normLocale(b.user.locale), day));
+        sent++;
+      } catch (e) {
+        this.log.warn(`digest for ${b.id} failed: ${(e as Error).message}`);
+      }
+    }
+    return sent;
   }
 
   /** Tells every waiting client whose window now has a free slot. A failed send does not block the others. */

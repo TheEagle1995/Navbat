@@ -4,6 +4,8 @@ import { IsOptional, IsString, Length, MaxLength } from 'class-validator';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles, RolesGuard } from '../auth/auth.guard';
 import { resolveActingBarber } from '../common/acting-barber';
 import { PrismaService } from '../prisma/prisma.service';
+import { addDays, dateKeyOf } from '../common/tz';
+import { habitOf } from './habit';
 
 export class UpdateCustomerDto {
   @IsOptional() @IsString() @Length(1, 80) name?: string;
@@ -58,13 +60,25 @@ export class CustomersService {
     const barberId = await this.barberId(userId, asBarberId);
     const c = await this.prisma.customer.findFirst({
       where: { id, barberId },
-      include: {
-        user: { select: { telegramId: true } },
-        bookings: { where: { status: 'COMPLETED' }, orderBy: { startsAt: 'desc' }, take: 5, include: { service: { select: { name: true } } } },
-      },
+      include: { user: { select: { telegramId: true } } },
     });
     if (!c) throw new NotFoundException('Mijoz topilmadi');
-    const noShowCount = await this.prisma.booking.count({ where: { barberId, customerId: id, status: 'NO_SHOW' } });
+    const [noShowCount, done, recent] = await Promise.all([
+      this.prisma.booking.count({ where: { barberId, customerId: id, status: 'NO_SHOW' } }),
+      this.prisma.booking.findMany({
+        where: { barberId, customerId: id, status: 'COMPLETED' },
+        orderBy: { startsAt: 'desc' },
+        take: 40,
+        select: { id: true, startsAt: true, serviceId: true, service: { select: { name: true } } },
+      }),
+      this.prisma.booking.findMany({
+        where: { barberId, customerId: id, status: { not: 'CANCELLED' } },
+        orderBy: { startsAt: 'desc' },
+        take: 12,
+        select: { id: true, startsAt: true, status: true, source: true, serviceId: true, service: { select: { name: true } } },
+      }),
+    ]);
+    const habit = habitOf(done.map((b) => ({ startsAt: b.startsAt, serviceId: b.serviceId, service: b.service.name })), dateKeyOf(new Date()));
     return {
       noShowCount,
       id: c.id,
@@ -75,8 +89,64 @@ export class CustomersService {
       visitsCount: c.visitsCount,
       lastVisitAt: c.lastVisitAt,
       reminderChannel: c.user?.telegramId ? 'TELEGRAM' : c.phone ? 'SMS' : null,
-      history: c.bookings.map((b) => ({ id: b.id, startsAt: b.startsAt, service: b.service.name, serviceId: b.serviceId })),
+      telegram: c.user?.telegramId != null,
+      habit,
+      /** Last completed visits, newest first (the add sheet reads [0] for "same as last time"). */
+      history: done.slice(0, 5).map((b) => ({ id: b.id, startsAt: b.startsAt, service: b.service.name, serviceId: b.serviceId })),
+      /** Every recent booking, upcoming ones too, with how it was made. */
+      visits: recent.map((b) => ({ id: b.id, startsAt: b.startsAt, status: b.status, source: b.source, service: b.service.name, serviceId: b.serviceId })),
     };
+  }
+
+  /**
+   * Regular clients who are due back (or overdue) and have nothing booked: the people to
+   * call when a day has free windows. Needs three visits to know someone's rhythm.
+   */
+  async due(userId: string, asBarberId?: string) {
+    const barberId = await this.barberId(userId, asBarberId);
+    const now = new Date();
+    const today = dateKeyOf(now);
+    const visits = await this.prisma.booking.findMany({
+      where: { barberId, status: 'COMPLETED', startsAt: { gte: new Date(now.getTime() - 400 * 864e5) } },
+      select: { customerId: true, startsAt: true, serviceId: true, service: { select: { name: true } } },
+    });
+    const byCustomer = new Map<string, { startsAt: Date; serviceId: string; service: string }[]>();
+    for (const v of visits) {
+      const list = byCustomer.get(v.customerId) ?? [];
+      list.push({ startsAt: v.startsAt, serviceId: v.serviceId, service: v.service.name });
+      byCustomer.set(v.customerId, list);
+    }
+    const candidates = [...byCustomer.entries()]
+      .map(([customerId, list]) => ({ customerId, habit: habitOf(list, today) }))
+      .filter((x) => x.habit.dueInDays != null && x.habit.dueInDays <= 3 && x.habit.dueInDays >= -Math.max(30, 2 * (x.habit.intervalDays ?? 0)));
+    if (!candidates.length) return [];
+    const ids = candidates.map((x) => x.customerId);
+    const [customers, booked] = await Promise.all([
+      this.prisma.customer.findMany({ where: { id: { in: ids }, barberId }, include: { user: { select: { telegramId: true } } } }),
+      this.prisma.booking.findMany({
+        where: { barberId, customerId: { in: ids }, status: { in: ['PENDING', 'CONFIRMED'] }, startsAt: { gte: now } },
+        select: { customerId: true },
+      }),
+    ]);
+    const hasNext = new Set(booked.map((b) => b.customerId));
+    const byId = new Map(customers.map((c) => [c.id, c]));
+    return candidates
+      .filter((x) => !hasNext.has(x.customerId) && byId.has(x.customerId))
+      .sort((a, b) => a.habit.dueInDays! - b.habit.dueInDays!)
+      .slice(0, 30)
+      .map(({ customerId, habit }) => {
+        const c = byId.get(customerId)!;
+        return {
+          id: c.id,
+          name: c.name,
+          phone: c.phone,
+          telegram: c.user?.telegramId != null,
+          lastVisitAt: c.lastVisitAt,
+          visitsCount: c.visitsCount,
+          habit,
+          suggestOn: habit.nextDueOn && habit.nextDueOn > today ? habit.nextDueOn : addDays(today, 0),
+        };
+      });
   }
 
   async update(userId: string, id: string, dto: UpdateCustomerDto, asBarberId?: string) {
@@ -96,6 +166,12 @@ export class CustomersController {
   @Get()
   list(@CurrentUser() u: AuthUser, @Query('q') q?: string, @Query('barberId') as?: string) {
     return this.customers.list(u.id, q, as);
+  }
+
+  /** Regulars who are due back and have nothing booked. Declared before ':id'. */
+  @Get('due')
+  due(@CurrentUser() u: AuthUser, @Query('barberId') as?: string) {
+    return this.customers.due(u.id, as);
   }
 
   @Get(':id')

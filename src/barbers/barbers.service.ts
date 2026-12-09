@@ -7,6 +7,9 @@ import { addDays, dateKeyOf, fromLocalMinutes, isoWeekday, toLocalMinutes } from
 import { BillingService } from '../billing/billing.service';
 import { resolveActingBarber } from '../common/acting-barber';
 import { NotificationsService } from '../notifications/notifications.service';
+import { loadDigest, renderDigest } from '../notifications/digest';
+import { normLocale } from '../i18n/i18n';
+import { buildWeek } from './week';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   CreateServiceDto,
@@ -112,7 +115,51 @@ export class BarbersService {
       this.prisma.workingHours.findMany({ where: { barberId: b.id }, orderBy: [{ weekday: 'asc' }, { startMin: 'asc' }] }),
       this.prisma.timeOff.findMany({ where: { barberId: b.id, endsAt: { gt: new Date() } }, orderBy: { startsAt: 'asc' } }),
     ]);
-    return { ...b, services, hours, timeOff };
+    const user = await this.prisma.user.findUnique({ where: { id: b.userId }, select: { telegramId: true } });
+    return { ...b, services, hours, timeOff, telegramLinked: user?.telegramId != null };
+  }
+
+  /** Seven days from `from` (default: today), for the week overview. */
+  async week(userId: string, from: string | undefined, asBarberId?: string) {
+    const b = asBarberId ? await resolveActingBarber(this.prisma, userId, asBarberId) : await this.self(userId);
+    const now = new Date();
+    const today = dateKeyOf(now);
+    const start = from && /^\d{4}-\d{2}-\d{2}$/.test(from) ? from : today;
+    if (start < addDays(today, -60) || start > addDays(today, 60)) throw new BadRequestException("Sana oralig'i noto'g'ri");
+    const rangeStart = fromLocalMinutes(start, 0);
+    const rangeEnd = fromLocalMinutes(addDays(start, 7), 0);
+    const [hours, timeOff, bookings] = await Promise.all([
+      this.prisma.workingHours.findMany({ where: { barberId: b.id } }),
+      this.prisma.timeOff.findMany({ where: { barberId: b.id, startsAt: { lt: rangeEnd }, endsAt: { gt: rangeStart } } }),
+      this.prisma.booking.findMany({
+        where: { barberId: b.id, startsAt: { gte: rangeStart, lt: rangeEnd } },
+        select: { startsAt: true, endsAt: true, status: true, priceUzs: true },
+      }),
+    ]);
+    return buildWeek({ from: start, hours, timeOff, bookings, today, nowMin: toLocalMinutes(now, today) });
+  }
+
+  /** The morning summary as it would be sent now, plus the notification settings. */
+  async digest(userId: string) {
+    const b = await this.self(userId);
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: b.userId }, select: { telegramId: true, locale: true } });
+    const now = new Date();
+    const today = dateKeyOf(now);
+    const fromMin = b.digestMin != null ? Math.min(b.digestMin, toLocalMinutes(now, today)) : toLocalMinutes(now, today);
+    const text = renderDigest(normLocale(user.locale), await loadDigest(this.prisma, b.id, today, fromMin));
+    return { text, linked: user.telegramId != null, digestMin: b.digestMin, notifyNew: b.notifyNew, notifyCancel: b.notifyCancel };
+  }
+
+  /** Sends today's summary to the barber's Telegram right away. */
+  async sendDigestNow(userId: string) {
+    const b = await this.self(userId);
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: b.userId }, select: { telegramId: true, locale: true } });
+    if (user.telegramId == null) throw new BadRequestException("Avval Telegram'ni ulang");
+    const now = new Date();
+    const today = dateKeyOf(now);
+    const text = renderDigest(normLocale(user.locale), await loadDigest(this.prisma, b.id, today, toLocalMinutes(now, today)));
+    await this.notifications.sendBarberText(user.telegramId, text);
+    return { sent: true };
   }
 
   async updateProfile(userId: string, dto: UpdateBarberProfileDto) {

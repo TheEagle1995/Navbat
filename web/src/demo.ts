@@ -5,6 +5,7 @@
  * survive an app restart. Nothing here is sent anywhere.
  */
 import { addDays, dateKeyOf, digits, freeRanges, isoWeekday, localToIso, minutesOf, Range } from './lib';
+import { t } from './i18n';
 
 type Status = 'PENDING' | 'CONFIRMED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW';
 type Source = 'ONLINE' | 'MANUAL' | 'WALK_IN';
@@ -14,6 +15,7 @@ interface Shop { id: string; name: string; city: string; address: string | null;
 interface Barber {
   id: string; userId: string; shopId: string | null; displayName: string; bio: string | null;
   smsFallback: boolean; slotStepMin: number; bufferMin: number; createdAt: string;
+  digestMin?: number | null; notifyNew?: boolean; notifyCancel?: boolean;
 }
 interface Service { id: string; barberId: string; name: string; durationMin: number; priceUzs: number; active: boolean }
 interface Hours { barberId: string; weekday: number; startMin: number; endMin: number }
@@ -30,11 +32,11 @@ interface Wait { id: string; barberId: string; userId: string; serviceId: string
 interface Sub { shopId: string; trialEndsAt: string | null; paidUntil: string | null }
 interface Pay { id: string; shopId: string; months: number; seats: number; amountUzs: number; paidAt: string; provider?: string }
 interface Db {
-  v: 2; subs: Sub[]; payments: Pay[]; users: User[]; shops: Shop[]; barbers: Barber[]; services: Service[]; hours: Hours[]; timeOff: TimeOff[];
+  v: 3; subs: Sub[]; payments: Pay[]; users: User[]; shops: Shop[]; barbers: Barber[]; services: Service[]; hours: Hours[]; timeOff: TimeOff[];
   customers: Customer[]; bookings: Booking[]; waitlist: Wait[];
 }
 
-const KEY = 'navbat-demo-v2';
+const KEY = 'navbat-demo-v3';
 export const DEMO_USERS = { client: 'u-ali', owner: 'u-jasur', barber: 'u-bekzod' } as const;
 
 /* ---------- ids and seeded randomness ---------- */
@@ -53,14 +55,14 @@ function seed(): Db {
   const r = rng(42);
   const users: User[] = [
     { id: 'u-ali', name: 'Ali Valiyev', role: 'CLIENT', phone: '+998903334455' },
-    { id: 'u-jasur', name: 'Jasur Karimov', role: 'BARBER', phone: '+998901112233' },
+    { id: 'u-jasur', name: 'Jasur Karimov', role: 'BARBER', phone: '+998901112233', telegram: true },
     { id: 'u-bekzod', name: 'Bekzod Aliyev', role: 'BARBER', phone: '+998902223344' },
     { id: 'u-sardor', name: 'Sardor Usmonov', role: 'BARBER', phone: '+998905556677' },
   ];
   const shops: Shop[] = [{ id: 'sh-1', name: 'Usta Barbershop', city: 'Toshkent', address: 'Chilonzor 9-kvartal', ownerId: 'u-jasur', inviteCode: 'K7MP2QXR' }];
   const created = new Date(Date.now() - 120 * 864e5).toISOString();
   const barbers: Barber[] = [
-    { id: 'b-jasur', userId: 'u-jasur', shopId: 'sh-1', displayName: 'Jasur Karimov', bio: 'Fade va klassik soch turmaklari, 8 yillik tajriba.', smsFallback: true, slotStepMin: 15, bufferMin: 0, createdAt: created },
+    { id: 'b-jasur', userId: 'u-jasur', shopId: 'sh-1', displayName: 'Jasur Karimov', bio: 'Fade va klassik soch turmaklari, 8 yillik tajriba.', smsFallback: true, slotStepMin: 15, bufferMin: 0, createdAt: created, digestMin: 510, notifyNew: true, notifyCancel: true },
     { id: 'b-bekzod', userId: 'u-bekzod', shopId: 'sh-1', displayName: 'Bekzod Aliyev', bio: 'Soqol va ustara bilan ishlash.', smsFallback: true, slotStepMin: 15, bufferMin: 5, createdAt: created },
     { id: 'b-sardor', userId: 'u-sardor', shopId: 'sh-1', displayName: 'Sardor Usmonov', bio: 'Bolalar soch turmagi.', smsFallback: false, slotStepMin: 15, bufferMin: 0, createdAt: created },
   ];
@@ -80,20 +82,30 @@ function seed(): Db {
       } else hours.push({ barberId: b.id, weekday: wd, startMin: 540, endMin: 1140 });
     }
   }
-  const names = ['Aziz', 'Bobur', 'Dilshod', 'Eldor', 'Farrux', "G'ayrat", 'Husan', 'Islom', 'Jahongir', 'Kamron', 'Lochin', 'Mirjalol', 'Nodir', 'Otabek'];
-  const surn = ['Rahimov', 'Tursunov', 'Qodirov', 'Sobirov', 'Ergashev', 'Yusupov', 'Nazarov'];
+  const names = ['Aziz', 'Bobur', 'Dilshod', 'Eldor', 'Farrux', "G'ayrat", 'Husan', 'Islom', 'Jahongir', 'Kamron', 'Lochin', 'Mirjalol', 'Nodir', 'Otabek', 'Sanjar', 'Temur', 'Ulugbek', 'Shoxrux', 'Javlon', 'Murod'];
+  const surn = ['Rahimov', 'Tursunov', 'Qodirov', 'Sobirov', 'Ergashev', 'Yusupov', 'Nazarov', 'Karimov', 'Aliyev'];
   const customers: Customer[] = [];
-  for (const b of barbers) {
-    names.forEach((n, i) => {
-      if ((i + b.id.length) % 3 === 0 && b.id !== 'b-jasur') return;
+  /** Regular clients come back on a rhythm (days); the rest drop in now and then. */
+  const rhythm = new Map<string, { every: number; next: number; until: number }>();
+  barbers.forEach((b, bi) => {
+    for (let i = 0; i < 34; i++) {
+      const n = names[(i + bi * 7) % names.length];
+      const sname = surn[(i * 5 + bi) % surn.length];
+      const id = `c-${b.id}-${i}`;
       customers.push({
-        id: `c-${b.id}-${i}`, barberId: b.id, userId: null, name: `${n} ${surn[i % surn.length]}`,
-        phone: i % 5 === 4 ? null : `+99890${String(1000000 + i * 7919 + b.id.length * 31).slice(0, 7)}`,
-        notes: i === 1 ? 'Kofe ichishni yaxshi koradi' : null, preferredStyle: i % 4 === 0 ? 'Fade 2' : i % 4 === 1 ? 'Klassik' : null,
-        visitsCount: 0, lastVisitAt: null, createdAt: new Date(Date.now() - (20 + i * 6) * 864e5).toISOString(),
+        id, barberId: b.id, userId: null, name: `${n} ${sname}`,
+        phone: i % 7 === 6 ? null : `+99890${String(1000000 + i * 7919 + bi * 104729).slice(0, 7)}`,
+        notes: i === 1 ? "Yon tomonlari 2 mm, tepasi qaychida" : i === 4 ? "Kofe ichishni yaxshi ko'radi" : null,
+        preferredStyle: i % 4 === 0 ? 'Fade 2' : i % 4 === 1 ? 'Klassik' : null,
+        visitsCount: 0, lastVisitAt: null, createdAt: new Date(Date.now() - (80 + i * 3) * 864e5).toISOString(),
       });
-    });
-  }
+      if (i % 4 !== 3) {
+        const every = 7 + ((i * 5 + bi * 3) % 22);
+        // Some have not come back lately: they show up under "due back".
+        rhythm.set(id, { every, next: -78 + Math.floor(r() * every), until: i % 3 === 0 ? -(1 + Math.floor(r() * 6)) : 99 });
+      }
+    }
+  });
   customers.push({ id: 'c-ali', barberId: 'b-jasur', userId: 'u-ali', name: 'Ali Valiyev', phone: '+998903334455', notes: null, preferredStyle: 'Fade 2', visitsCount: 0, lastVisitAt: null, createdAt: created });
 
   const bookings: Booking[] = [];
@@ -103,7 +115,7 @@ function seed(): Db {
     bookings.push({ id: uid('bk'), barberId, customerId, serviceId, startsAt: localToIso(day, start), endsAt: localToIso(day, start + s.durationMin), status, source, priceUzs: s.priceUzs, notes: null, rating: null });
   };
   // 30 days of history plus the next 6 days, on each barber's working hours.
-  for (let d = -30; d <= 6; d++) {
+  for (let d = -78; d <= 6; d++) {
     const day = addDays(today, d);
     for (const b of barbers) {
       const ranges = hours.filter((h) => h.barberId === b.id && h.weekday === isoWeekday(day));
@@ -116,7 +128,12 @@ function seed(): Db {
           if (t + s.durationMin > h.endMin) break;
           const fill = d < 0 ? 0.72 : d === 0 ? 0.62 : Math.max(0.15, 0.55 - d * 0.08);
           if (r() < fill) {
-            const c = mine[Math.floor(r() * mine.length)];
+            // A regular who is due (oldest first) takes the slot; otherwise someone occasional.
+            const dueNow = mine.filter((x) => rhythm.has(x.id) && rhythm.get(x.id)!.next <= d && rhythm.get(x.id)!.until >= d && !bookings.some((bk) => bk.customerId === x.id && dateKeyOf(bk.startsAt) === day)).sort((x, y) => rhythm.get(x.id)!.next - rhythm.get(y.id)!.next);
+            const occasional = mine.filter((x) => !rhythm.has(x.id));
+            const c = dueNow[0] ?? occasional[Math.floor(r() * occasional.length)];
+            const rh = rhythm.get(c.id);
+            if (rh) rh.next = d + rh.every + Math.floor(r() * 3) - 1;
             const src: Source = r() < 0.5 ? 'ONLINE' : r() < 0.7 ? 'MANUAL' : 'WALK_IN';
             let st: Status = 'CONFIRMED';
             if (d < 0 || (d === 0 && t + s.durationMin <= nowMin)) st = r() < 0.06 ? 'NO_SHOW' : r() < 0.06 ? 'CANCELLED' : 'COMPLETED';
@@ -143,7 +160,7 @@ function seed(): Db {
     c.lastVisitAt = done.map((b) => b.startsAt).sort().pop() ?? null;
   }
   const subs: Sub[] = [{ shopId: 'sh-1', trialEndsAt: new Date(Date.now() + 9 * 864e5).toISOString(), paidUntil: null }];
-  return { v: 2, subs, payments: [], users, shops, barbers, services, hours, timeOff: [], customers, bookings, waitlist: [] };
+  return { v: 3, subs, payments: [], users, shops, barbers, services, hours, timeOff: [], customers, bookings, waitlist: [] };
 }
 
 /* ---------- persistence ---------- */
@@ -154,7 +171,7 @@ function load(): Db {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Db;
-      if (parsed.v === 2) return (db = parsed);
+      if (parsed.v === 3) return (db = parsed);
     }
   } catch {
     /* storage unavailable: start fresh in memory */
@@ -308,7 +325,99 @@ function barberSelf(d: Db, b: Barber) {
     services: d.services.filter((s) => s.barberId === b.id && s.active).sort((x, y) => x.name.localeCompare(y.name)),
     hours: d.hours.filter((h) => h.barberId === b.id).sort((x, y) => x.weekday - y.weekday || x.startMin - y.startMin).map(({ weekday, startMin, endMin }) => ({ weekday, startMin, endMin })),
     timeOff: d.timeOff.filter((t) => t.barberId === b.id && t.endsAt > new Date().toISOString()).map(({ id, startsAt, endsAt, reason }) => ({ id, startsAt, endsAt, reason })),
+    digestMin: b.digestMin ?? null,
+    notifyNew: b.notifyNew ?? true,
+    notifyCancel: b.notifyCancel ?? true,
+    telegramLinked: !!d.users.find((x) => x.id === b.userId)?.telegram,
   };
+}
+
+/* Same rules as the API (src/customers/habit.ts): median gap over three or more visit days. */
+function habitOf(visits: { startsAt: string; serviceId: string; service: string }[], today: string) {
+  const days = [...new Set(visits.map((v) => dateKeyOf(v.startsAt)))].sort();
+  const diff = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+  let intervalDays: number | null = null;
+  if (days.length >= 3) {
+    const gaps = days.slice(1).map((x, i) => diff(days[i], x)).sort((a, b) => a - b);
+    const mid = gaps.length >> 1;
+    const med = gaps.length % 2 ? gaps[mid] : Math.round((gaps[mid - 1] + gaps[mid]) / 2);
+    intervalDays = med >= 3 ? med : null;
+  }
+  const recent = [...visits].sort((a, b) => (a.startsAt < b.startsAt ? 1 : -1)).slice(0, 12);
+  const counts = new Map<string, { serviceId: string; name: string; count: number; last: number }>();
+  recent.forEach((v, i) => {
+    const c = counts.get(v.serviceId) ?? { serviceId: v.serviceId, name: v.service, count: 0, last: i };
+    c.count++;
+    counts.set(v.serviceId, c);
+  });
+  const top = [...counts.values()].sort((a, b) => b.count - a.count || a.last - b.last)[0];
+  const last = days[days.length - 1];
+  const nextDueOn = intervalDays && last ? addDays(last, intervalDays) : null;
+  return {
+    intervalDays,
+    favorite: top && top.count >= 2 ? { serviceId: top.serviceId, name: top.name, count: top.count } : null,
+    nextDueOn,
+    dueInDays: nextDueOn ? diff(today, nextDueOn) : null,
+  };
+}
+const doneVisits = (d: Db, customerId: string) =>
+  d.bookings
+    .filter((x) => x.customerId === customerId && x.status === 'COMPLETED')
+    .map((x) => ({ startsAt: x.startsAt, serviceId: x.serviceId, service: d.services.find((s) => s.id === x.serviceId)!.name }));
+
+function weekView(d: Db, barberId: string, from: string) {
+  const today = dateKeyOf(new Date());
+  const nowMin = minutesOf(new Date());
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(from, i);
+    const { working, free: free0 } = dayLoad(d, barberId, date);
+    const off = d.timeOff
+      .filter((x) => x.barberId === barberId && dateKeyOf(x.startsAt) <= date && dateKeyOf(x.endsAt) >= date)
+      .map((x) => ({ start: dateKeyOf(x.startsAt) < date ? 0 : minutesOf(x.startsAt), end: dateKeyOf(x.endsAt) > date ? 1440 : minutesOf(x.endsAt) }));
+    const mine = d.bookings.filter((x) => x.barberId === barberId && dateKeyOf(x.startsAt) === date && x.status !== 'CANCELLED');
+    const live = mine.filter((x) => x.status !== 'NO_SHOW');
+    let free = free0;
+    if (date < today) free = [];
+    else if (date === today) free = free.map((r) => ({ start: Math.max(r.start, nowMin), end: r.end })).filter((r) => r.end > r.start);
+    return {
+      date,
+      working,
+      off,
+      bookings: mine.map((x) => ({ startMin: minutesOf(x.startsAt), endMin: minutesOf(x.endsAt), status: x.status })),
+      count: live.length,
+      incomeUzs: mine.filter((x) => x.status === 'COMPLETED').reduce((sum, x) => sum + x.priceUzs, 0),
+      freeMin: free.reduce((sum, r) => sum + r.end - r.start, 0),
+      gaps: free.filter((r) => r.end - r.start >= 20).length,
+    };
+  });
+  return {
+    from,
+    to: addDays(from, 6),
+    days,
+    totals: {
+      count: days.reduce((x, y) => x + y.count, 0),
+      gaps: days.reduce((x, y) => x + y.gaps, 0),
+      daysOff: days.filter((x) => x.working.length === 0).length,
+      freeMin: days.reduce((x, y) => x + y.freeMin, 0),
+    },
+  };
+}
+
+/** The morning summary, worded like the server's (src/notifications/digest.ts). */
+function digestText(d: Db, barberId: string, fromMin: number) {
+  const k = dateKeyOf(new Date());
+  const list = d.bookings
+    .filter((x) => x.barberId === barberId && dateKeyOf(x.startsAt) === k && BLOCKING.includes(x.status) && minutesOf(x.startsAt) >= fromMin - 30)
+    .sort((x, y) => (x.startsAt < y.startsAt ? -1 : 1));
+  const hm2 = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const lines = [list.length ? t('Bugungi jadval · {n} navbat', { n: list.length }) : t("Bugun hali navbat yo'q")];
+  for (const x of list.slice(0, 12)) {
+    lines.push(`${hm2(minutesOf(x.startsAt))} ${d.customers.find((c) => c.id === x.customerId)!.name} — ${d.services.find((s) => s.id === x.serviceId)!.name}`);
+  }
+  if (list.length > 12) lines.push(t('… va yana {n} ta', { n: list.length - 12 }));
+  const free = dayLoad(d, barberId, k).free.map((r) => ({ start: Math.max(r.start, fromMin), end: r.end })).filter((r) => r.end - r.start >= 20);
+  if (free.length) lines.push('', t("Bo'sh: {times}", { times: free.slice(0, 8).map((r) => hm2(r.start)).join(', ') }));
+  return lines.join('\n');
 }
 function shopView(d: Db, u: User) {
   const me = d.barbers.find((b) => b.userId === u.id);
@@ -626,6 +735,28 @@ function barberRoute(d: Db, u: User, method: string, path: string, q: URLSearchP
     d.bookings.push(bk);
     return view(d, bk);
   }
+  if (path === '/me/barber/week' && method === 'GET') return weekView(d, b.id, q.get('from') || dateKeyOf(new Date()));
+  if (path === '/me/barber/digest' && method === 'GET') {
+    const self = barberSelf(d, b);
+    const nowMin = minutesOf(new Date());
+    return { text: digestText(d, b.id, self.digestMin != null ? Math.min(self.digestMin, nowMin) : nowMin), linked: self.telegramLinked, digestMin: self.digestMin, notifyNew: self.notifyNew, notifyCancel: self.notifyCancel };
+  }
+  if (path === '/me/barber/digest/test' && method === 'POST') {
+    if (!d.users.find((x) => x.id === b.userId)?.telegram) fail(400, "Avval Telegram'ni ulang");
+    return { sent: true };
+  }
+  if (path === '/me/barber/customers/due' && method === 'GET') {
+    const today = dateKeyOf(new Date());
+    const nowIso = new Date().toISOString();
+    return d.customers
+      .filter((c) => c.barberId === b.id)
+      .map((c) => ({ c, habit: habitOf(doneVisits(d, c.id), today) }))
+      .filter(({ c, habit }) => habit.dueInDays != null && habit.dueInDays <= 3 && habit.dueInDays >= -Math.max(30, 2 * (habit.intervalDays ?? 0))
+        && !d.bookings.some((x) => x.customerId === c.id && (x.status === 'CONFIRMED' || x.status === 'PENDING') && x.startsAt >= nowIso))
+      .sort((x, y) => x.habit.dueInDays! - y.habit.dueInDays!)
+      .slice(0, 30)
+      .map(({ c, habit }) => ({ id: c.id, name: c.name, phone: c.phone, telegram: !!c.userId, lastVisitAt: c.lastVisitAt, visitsCount: c.visitsCount, habit, suggestOn: habit.nextDueOn && habit.nextDueOn > today ? habit.nextDueOn : today }));
+  }
   if (path === '/me/barber/customers' && method === 'GET') {
     const term = (q.get('q') ?? '').trim().toLowerCase();
     const dg = digits(term);
@@ -643,7 +774,12 @@ function barberRoute(d: Db, u: User, method: string, path: string, q: URLSearchP
       .sort((x, y) => (x.startsAt < y.startsAt ? 1 : -1))
       .slice(0, 5)
       .map((x) => ({ id: x.id, startsAt: x.startsAt, service: d.services.find((s) => s.id === x.serviceId)!.name, serviceId: x.serviceId }));
-    return { ...customerRow(d, c), history };
+    const visits = d.bookings
+      .filter((x) => x.customerId === c.id && x.status !== 'CANCELLED')
+      .sort((x, y) => (x.startsAt < y.startsAt ? 1 : -1))
+      .slice(0, 12)
+      .map((x) => ({ id: x.id, startsAt: x.startsAt, status: x.status, source: x.source, service: d.services.find((s) => s.id === x.serviceId)!.name, serviceId: x.serviceId }));
+    return { ...customerRow(d, c), telegram: !!c.userId, habit: habitOf(doneVisits(d, c.id), dateKeyOf(new Date())), history, visits };
   }
   return fail(404, "Demo: bu manzil yo'q");
 }

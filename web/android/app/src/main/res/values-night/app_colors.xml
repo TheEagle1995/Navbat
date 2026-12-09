@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark theme bg; the app follows the phone setting until the user picks a theme -->
+    <color name="app_background">#0F1110</color>
+</resources>
