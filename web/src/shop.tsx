@@ -63,9 +63,7 @@ export function ProBadge() {
       ? openSheet((close) => <SubscriptionSheet close={close} />)
       : openSheet((close) => <ProInfoSheet close={close} />);
   return (
-    <button type="button" className={`probadge ${on ? 'on' : ''}`} onClick={open} aria-label={on ? t('Navbat Pro faol') : t("Pro'ga o'tish")}>
-      {!on && <Icon name="plus" />}PRO
-    </button>
+    <button type="button" className="probadge" onClick={open} aria-label={on ? t('Navbat Pro faol') : t("Pro'ga o'tish")}>PRO</button>
   );
 }
 

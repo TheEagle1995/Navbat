@@ -82,16 +82,15 @@ function Shell() {
   const goFind = () => { setOpenId(null); setMove(undefined); setCTab('find'); };
   const asClient = mode === 'client';
 
-  // The team tab is also a way into Pro: it carries a PRO tag until the shop has an active plan.
+  // The team tab is also a way into Pro, so it always carries a small PRO tag.
   const shop = useQuery({ queryKey: ['shop'], queryFn: api.shop.mine, enabled: isBarber && !asClient });
-  const proOn = shop.data?.pro.status === 'ACTIVE' || shop.data?.pro.status === 'TRIALING';
   const tabs: { id: string; label: string; icon: string; pro?: boolean }[] = asClient
     ? [{ id: 'find', label: t("Sartaroshlar"), icon: 'search' }, { id: 'mine', label: t("Navbatlarim"), icon: 'ticket' }, { id: 'profile', label: t("Profil"), icon: 'user' }]
     : [
         { id: 'plan', label: t("Bugun"), icon: 'clock' },
         { id: 'week', label: t("Hafta"), icon: 'calendar' },
         { id: 'customers', label: t("Mijozlar"), icon: 'users' },
-        { id: 'team', label: t("Jamoa"), icon: 'store', pro: !proOn },
+        { id: 'team', label: t("Jamoa"), icon: 'store', pro: true },
         { id: 'settings', label: t("Sozlamalar"), icon: 'cog' },
       ];
   const current = asClient ? cTab : bTab;

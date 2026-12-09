@@ -122,11 +122,11 @@ a { color: inherit; }
 @keyframes pole { to { background-position: 28px 0; } }
 .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
 /* PRO: the way into the subscription, next to the name */
-.probadge { flex: none; display: inline-flex; align-items: center; gap: 3px; min-height: 26px; padding: 0 9px; border-radius: 8px; font-size: 12px; font-weight: 800; letter-spacing: 0.06em; background: var(--paper); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
-.probadge.on { background: var(--amber); color: #15171a; box-shadow: none; }
-.probadge .ic { width: 13px; height: 13px; stroke-width: 2.4; }
-#tabs .tabic { position: relative; display: block; }
-#tabs .tabic em { position: absolute; top: -7px; left: 14px; padding: 1px 4px; border-radius: 5px; background: var(--amber); color: #15171a; font-style: normal; font-size: 8.5px; font-weight: 800; letter-spacing: 0.04em; line-height: 1.3; }
+.probadge { flex: none; position: relative; display: inline-flex; align-items: center; height: 19px; padding: 0 6px; border-radius: 6px; background: linear-gradient(120deg, #22b8cf 0%, #4f6bed 55%, #8b5cf6 100%); color: #fff; font-size: 10.5px; font-weight: 800; letter-spacing: 0.05em; line-height: 1; }
+/* the badge is small; its tap area is not */
+.probadge::before { content: ''; position: absolute; inset: -12px -8px; }
+#tabs .tabic { position: relative; display: block; overflow: visible; }
+#tabs .tabic em { position: absolute; top: -6px; left: 13px; padding: 1.5px 4px; border-radius: 5px; background: linear-gradient(120deg, #22b8cf 0%, #4f6bed 55%, #8b5cf6 100%); color: #fff; font-style: normal; font-size: 8px; font-weight: 800; letter-spacing: 0.04em; line-height: 1.25; box-shadow: 0 0 0 1.5px var(--tabbar); }
 
 /* segmented controls */
 .seg { display: flex; flex: none; min-width: 0; padding: 3px; border-radius: 999px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); }
@@ -152,7 +152,7 @@ h1.display { font-size: clamp(26px, 8vw, 30px); margin: 2px 0 2px; }
 #tabs button { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; padding-top: 2px; font-size: 11.5px; font-weight: 600; color: var(--mute); white-space: nowrap; }
 #tabs .ic { width: 23px; height: 23px; stroke-width: 1.9; }
 #tabs button[aria-current='page'] { color: var(--accent); font-weight: 800; }
-#tabs button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+#tabs button > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
 /* icons */
 .ic { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
