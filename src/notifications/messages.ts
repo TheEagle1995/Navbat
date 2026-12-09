@@ -1,5 +1,6 @@
 import { NotificationType } from '@prisma/client';
 import { dateKeyOf, formatHm, TZ_OFFSET_MIN } from '../common/tz';
+import { Locale, monthName, tr } from '../i18n/i18n';
 
 export interface MessageContext {
   startsAt: Date;
@@ -8,37 +9,49 @@ export interface MessageContext {
   serviceName: string;
 }
 
-const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
-
-function when(d: Date): string {
+function when(locale: Locale, d: Date): string {
   const local = new Date(d.getTime() + TZ_OFFSET_MIN * 60_000);
   const [, m, day] = dateKeyOf(d).split('-').map(Number);
   const minutes = local.getUTCHours() * 60 + local.getUTCMinutes();
-  return `${day}-${MONTHS[m - 1]}, soat ${formatHm(minutes)}`;
+  return tr(locale, '{day}-{month}, soat {time}', { day, month: monthName(locale, m), time: formatHm(minutes) });
 }
 
-export function renderMessage(type: NotificationType, c: MessageContext): string {
+const HEAD: Record<NotificationType, string> = {
+  CONFIRMATION: 'Navbat tasdiqlandi.',
+  REMINDER_24H: 'Eslatma: 24 soatdan keyin navbatingiz bor.',
+  REMINDER_2H: 'Eslatma: 2 soatdan keyin navbatingiz bor.',
+  CANCELLATION: 'Navbat bekor qilindi.',
+  RESCHEDULED: "Navbat ko'chirildi. Yangi vaqt:",
+};
+
+export function renderMessage(type: NotificationType, c: MessageContext, locale: Locale = 'uz'): string {
   const place = c.shop ? `${c.barberName}, ${c.shop}` : c.barberName;
-  switch (type) {
-    case 'CONFIRMATION':
-      return `Navbat tasdiqlandi.\n${place}\n${when(c.startsAt)}\nXizmat: ${c.serviceName}`;
-    case 'REMINDER_24H':
-      return `Eslatma: 24 soatdan keyin navbatingiz bor.\n${place}\n${when(c.startsAt)}`;
-    case 'REMINDER_2H':
-      return `Eslatma: 2 soatdan keyin navbatingiz bor.\n${place}\n${when(c.startsAt)}`;
-    case 'CANCELLATION':
-      return `Navbat bekor qilindi.\n${place}\n${when(c.startsAt)}`;
-    case 'RESCHEDULED':
-      return `Navbat ko'chirildi. Yangi vaqt:\n${place}\n${when(c.startsAt)}`;
-  }
+  const lines = [tr(locale, HEAD[type]), place, when(locale, c.startsAt)];
+  if (type === 'CONFIRMATION') lines.push(tr(locale, 'Xizmat: {name}', { name: c.serviceName }));
+  return lines.join('\n');
 }
 
-export function waitlistMessage(m: { barberName: string; serviceName: string; dateKey: string; startMin: number }): string {
+export function waitlistMessage(
+  m: { barberName: string; serviceName: string; dateKey: string; startMin: number },
+  locale: Locale = 'uz',
+): string {
   const [, mo, day] = m.dateKey.split('-').map(Number);
-  return `Kutgan vaqtingiz bo'shadi.\n${m.barberName}\n${day}-${MONTHS[mo - 1]}, soat ${formatHm(m.startMin)} dan\nXizmat: ${m.serviceName}\nBirinchi yozilgan mijoz oladi.`;
+  return [
+    tr(locale, "Kutgan vaqtingiz bo'shadi."),
+    m.barberName,
+    tr(locale, '{day}-{month}, soat {time} dan', { day, month: monthName(locale, mo), time: formatHm(m.startMin) }),
+    tr(locale, 'Xizmat: {name}', { name: m.serviceName }),
+    tr(locale, 'Birinchi yozilgan mijoz oladi.'),
+  ].join('\n');
 }
 
-export function barberNotice(kind: 'new' | 'cancelled' | 'rescheduled', customer: string, startsAt: Date, service: string): string {
+export function barberNotice(
+  kind: 'new' | 'cancelled' | 'rescheduled',
+  customer: string,
+  startsAt: Date,
+  service: string,
+  locale: Locale = 'uz',
+): string {
   const head = { new: 'Yangi navbat', cancelled: 'Navbat bekor qilindi', rescheduled: "Navbat ko'chirildi" }[kind];
-  return `${head}: ${customer}\n${when(startsAt)}\nXizmat: ${service}`;
+  return `${tr(locale, head)}: ${customer}\n${when(locale, startsAt)}\n${tr(locale, 'Xizmat: {name}', { name: service })}`;
 }

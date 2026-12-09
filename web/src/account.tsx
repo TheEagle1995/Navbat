@@ -5,6 +5,8 @@ import { useAuth } from './auth';
 import { formatPhone } from './lib';
 import { tg } from './telegram';
 import { Avatar, Icon, useUi } from './ui';
+import { t } from './i18n';
+import { LangSelect } from './lang';
 
 function openExternal(url: string) {
   const w = tg();
@@ -26,10 +28,10 @@ function NameSheet({ current, close }: { current: string; close: () => void }) {
   });
   return (
     <>
-      <h2>Ismingiz</h2>
-      <label className="fld"><span>Ism</span><input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></label>
+      <h2>{t("Ismingiz")}</h2>
+      <label className="fld"><span>{t("Ism")}</span><input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></label>
       {m.error && <p className="err" role="alert">{errMsg(m.error)}</p>}
-      <button type="button" className="cta center" disabled={name.trim().length < 2 || m.isPending} onClick={() => m.mutate()}>Saqlash</button>
+      <button type="button" className="cta center" disabled={name.trim().length < 2 || m.isPending} onClick={() => m.mutate()}>{t("Saqlash")}</button>
     </>
   );
 }
@@ -38,11 +40,11 @@ function SignOutSheet({ close }: { close: () => void }) {
   const { signOut } = useAuth();
   return (
     <>
-      <h2>Hisobdan chiqasizmi?</h2>
-      <p className="muted" style={{ marginBottom: 12 }}>Keyingi safar telefon raqam va SMS kod bilan qayta kirasiz. Navbatlaringiz va mijozlaringiz saqlanib qoladi.</p>
+      <h2>{t("Hisobdan chiqasizmi?")}</h2>
+      <p className="muted" style={{ marginBottom: 12 }}>{t("Keyingi safar telefon raqam va SMS kod bilan qayta kirasiz. Navbatlaringiz va mijozlaringiz saqlanib qoladi.")}</p>
       <div className="stack">
-        <button type="button" className="cta center" onClick={() => { close(); void signOut(); }}>Chiqish</button>
-        <button type="button" className="cta ghost center" onClick={close}>Qolish</button>
+        <button type="button" className="cta center" onClick={() => { close(); void signOut(); }}>{t("Chiqish")}</button>
+        <button type="button" className="cta ghost center" onClick={close}>{t("Qolish")}</button>
       </div>
     </>
   );
@@ -59,12 +61,12 @@ function UnlinkSheet({ close }: { close: () => void }) {
   });
   return (
     <>
-      <h2>Telegram'ni uzasizmi?</h2>
-      <p className="muted" style={{ marginBottom: 12 }}>Eslatmalar Telegram'ga kelmay qoladi. Sartarosh ruxsat bergan bo'lsa, SMS orqali keladi.</p>
+      <h2>{t("Telegram'ni uzasizmi?")}</h2>
+      <p className="muted" style={{ marginBottom: 12 }}>{t("Eslatmalar Telegram'ga kelmay qoladi. Sartarosh ruxsat bergan bo'lsa, SMS orqali keladi.")}</p>
       {m.error && <p className="err" role="alert">{errMsg(m.error)}</p>}
       <div className="stack">
-        <button type="button" className="cta danger center" disabled={m.isPending} onClick={() => m.mutate()}>Uzish</button>
-        <button type="button" className="cta ghost center" onClick={close}>Qoldirish</button>
+        <button type="button" className="cta danger center" disabled={m.isPending} onClick={() => m.mutate()}>{t("Uzish")}</button>
+        <button type="button" className="cta ghost center" onClick={close}>{t("Qoldirish")}</button>
       </div>
     </>
   );
@@ -84,13 +86,13 @@ export function AccountCard() {
     if (!waiting) return;
     if (linked) {
       setWaiting(false);
-      toast("Telegram ulandi. Eslatmalar endi u yerga keladi.");
+      toast(t("Telegram ulandi. Eslatmalar endi u yerga keladi."));
       return;
     }
-    const t = window.setInterval(() => me.refetch(), 3000);
+    const timer = window.setInterval(() => me.refetch(), 3000);
     const stop = window.setTimeout(() => setWaiting(false), 5 * 60_000);
     return () => {
-      window.clearInterval(t);
+      window.clearInterval(timer);
       window.clearTimeout(stop);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -101,7 +103,7 @@ export function AccountCard() {
     onSuccess: (r) => {
       if (r.linked) {
         qc.invalidateQueries({ queryKey: ['me'] });
-        toast(DEMO ? 'Demo: Telegram ulandi.' : 'Telegram ulandi.');
+        toast(DEMO ? t("Demo: Telegram ulandi.") : t("Telegram ulandi."));
         return;
       }
       if (r.url) {
@@ -118,23 +120,24 @@ export function AccountCard() {
         <Avatar name={user.name} />
         <span className="grow">
           <strong>{user.name}</strong>
-          <small className="num">{user.phone ? formatPhone(user.phone) : "Telefon yo'q"}</small>
+          <small className="num">{user.phone ? formatPhone(user.phone) : t("Telefon yo'q")}</small>
         </span>
-        <button type="button" className="mini" onClick={() => openSheet((close) => <NameSheet current={user.name} close={close} />)}>O'zgartirish</button>
+        <button type="button" className="mini" onClick={() => openSheet((close) => <NameSheet current={user.name} close={close} />)}>{t("O'zgartirish")}</button>
       </div>
       <div className="account-row">
         <Icon name="bell" className="sm" />
         <span className="grow">
-          <strong>Telegram eslatmalari</strong>
-          <small>{linked ? 'Ulangan: eslatmalar Telegram\'ga keladi' : waiting ? 'Botda Start ni bosing, so\'ng ilovaga qayting' : 'Navbat eslatmalari Telegram\'ga kelishi uchun ulang'}</small>
+          <strong>{t("Telegram eslatmalari")}</strong>
+          <small>{linked ? t("Ulangan: eslatmalar Telegram'ga keladi") : waiting ? t("Botda Start ni bosing, so'ng ilovaga qayting") : t("Navbat eslatmalari Telegram'ga kelishi uchun ulang")}</small>
         </span>
         {linked ? (
-          <button type="button" className="mini" onClick={() => openSheet((close) => <UnlinkSheet close={close} />)}>Uzish</button>
+          <button type="button" className="mini" onClick={() => openSheet((close) => <UnlinkSheet close={close} />)}>{t("Uzish")}</button>
         ) : (
-          <button type="button" className="mini strong" disabled={link.isPending} onClick={() => link.mutate()}>{waiting ? 'Qayta ochish' : 'Ulash'}</button>
+          <button type="button" className="mini strong" disabled={link.isPending} onClick={() => link.mutate()}>{waiting ? t("Qayta ochish") : t("Ulash")}</button>
         )}
       </div>
-      <button type="button" className="account-out" onClick={() => openSheet((close) => <SignOutSheet close={close} />)}>Hisobdan chiqish</button>
+      <LangSelect variant="row" />
+      <button type="button" className="account-out" onClick={() => openSheet((close) => <SignOutSheet close={close} />)}>{t("Hisobdan chiqish")}</button>
     </div>
   );
 }
@@ -143,8 +146,8 @@ export function AccountCard() {
 export function ProfileScreen() {
   return (
     <section className="pad">
-      <h1 className="display">Profil</h1>
-      <p className="sub">Hisobingiz va eslatmalar</p>
+      <h1 className="display">{t("Profil")}</h1>
+      <p className="sub">{t("Hisobingiz va eslatmalar")}</p>
       <AccountCard />
     </section>
   );

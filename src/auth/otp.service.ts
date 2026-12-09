@@ -4,6 +4,7 @@ import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { normalizePhone } from '../common/phone';
 import { SmsService } from '../notifications/sms.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { Locale, tr } from '../i18n/i18n';
 
 const CODE_TTL_MS = 5 * 60_000;
 const RESEND_AFTER_MS = 60_000;
@@ -35,7 +36,7 @@ export class OtpService {
     return phone;
   }
 
-  async send(raw: string): Promise<{ sent: true; retryAfterSec: number; devCode?: string }> {
+  async send(raw: string, locale: Locale = 'uz'): Promise<{ sent: true; retryAfterSec: number; devCode?: string }> {
     const phone = this.phoneOrThrow(raw);
     const now = Date.now();
     const recent = await this.prisma.otpCode.findMany({
@@ -52,7 +53,7 @@ export class OtpService {
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     await this.prisma.otpCode.create({ data: { phone, codeHash: this.hash(phone, code), expiresAt: new Date(now + CODE_TTL_MS) } });
     try {
-      await this.sms.send(phone, `Navbat: kirish kodi ${code}. Hech kimga aytmang.`);
+      await this.sms.send(phone, tr(locale, 'Navbat: kirish kodi {code}. Hech kimga aytmang.', { code }));
     } catch (e) {
       if (!this.devMode()) {
         this.log.error(`OTP SMS to ${phone.slice(0, 6)}*** failed: ${(e as Error).message}`);

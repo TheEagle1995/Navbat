@@ -5,6 +5,7 @@ import { NotificationChannel, NotificationType, Prisma } from '@prisma/client';
 import { addDays, dateKeyOf } from '../common/tz';
 import { PrismaService } from '../prisma/prisma.service';
 import { barberNotice } from './messages';
+import { normLocale } from '../i18n/i18n';
 
 export const NOTIFICATIONS_QUEUE = 'notifications';
 const HOUR = 3600_000;
@@ -136,7 +137,7 @@ export class NotificationsService {
     if (!chatId) return;
     await this.queue.add(
       'barber-notice',
-      { chatId: chatId.toString(), text: barberNotice(kind, b.customer.name, b.startsAt, b.service.name) },
+      { chatId: chatId.toString(), text: barberNotice(kind, b.customer.name, b.startsAt, b.service.name, normLocale(b.barber.user.locale)) },
       { attempts: 3, backoff: { type: 'exponential', delay: 15_000 }, removeOnComplete: 500, removeOnFail: 2000 },
     );
   }

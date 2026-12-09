@@ -1,4 +1,4 @@
-import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, Fragment, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   api,
@@ -19,6 +19,8 @@ import {
 } from './api';
 import { formatPhone, validPhone } from './lib';
 import { initTelegram } from './telegram';
+import { t, tk, useLang } from './i18n';
+import { LangSelect } from './lang';
 
 /** Accounts created by SMS sign-in carry this name until onboarding sets the real one. */
 const PLACEHOLDER_NAME = 'Mijoz';
@@ -58,7 +60,10 @@ function Screen({ children }: { children: ReactNode }) {
   return (
     <div className="auth">
       <div className="auth-in">
-        <Logo />
+        <div className="auth-top">
+          <Logo />
+          <LangSelect />
+        </div>
         {children}
       </div>
     </div>
@@ -81,19 +86,19 @@ function DevLogin({ onDone, onBack }: { onDone: (r: AuthResult) => void; onBack:
   };
   return (
     <>
-      <h1 className="display auth-h">Dev kirish</h1>
-      <p className="muted" style={{ marginBottom: 14 }}>Faqat development uchun (API da AUTH_DEV_ENABLED=true).</p>
-      <label className="fld"><span>Telefon</span><input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" /></label>
-      <label className="fld"><span>Ism</span><input value={name} onChange={(e) => setName(e.target.value)} /></label>
+      <h1 className="display auth-h">{t("Dev kirish")}</h1>
+      <p className="muted" style={{ marginBottom: 14 }}>{t("Faqat development uchun (API da AUTH_DEV_ENABLED=true).")}</p>
+      <label className="fld"><span>{t("Telefon")}</span><input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" /></label>
+      <label className="fld"><span>{t("Ism")}</span><input value={name} onChange={(e) => setName(e.target.value)} /></label>
       <div className="seg3" style={{ gridTemplateColumns: 'repeat(2,1fr)', marginBottom: 14 }}>
         {(['CLIENT', 'BARBER'] as Role[]).map((r) => (
-          <button key={r} type="button" className="chip" aria-pressed={role === r} onClick={() => setRole(r)}>{r === 'CLIENT' ? 'Mijoz' : 'Sartarosh'}</button>
+          <button key={r} type="button" className="chip" aria-pressed={role === r} onClick={() => setRole(r)}>{r === 'CLIENT' ? t("Mijoz") : t("Sartarosh")}</button>
         ))}
       </div>
       {err && <p className="err" role="alert">{err}</p>}
       <div className="stack">
-        <button type="button" className="cta center" onClick={submit}>Kirish</button>
-        <button type="button" className="mini" onClick={onBack}>Orqaga</button>
+        <button type="button" className="cta center" onClick={submit}>{t("Kirish")}</button>
+        <button type="button" className="mini" onClick={onBack}>{t("Orqaga")}</button>
       </div>
     </>
   );
@@ -105,27 +110,27 @@ function DemoHint({ onPick }: { onPick: (phone: string) => void }) {
   const reset = async () => {
     const { resetDemo } = await import('./demo');
     resetDemo();
-    setMsg("Demo ma'lumotlar qayta tiklandi.");
+    setMsg(t("Demo ma'lumotlar qayta tiklandi."));
   };
   const people: [string, string, string][] = [
-    ['+998 90 333 44 55', 'Mijoz', 'Ali Valiyev'],
-    ['+998 90 111 22 33', 'Sartaroshxona egasi', 'Jasur Karimov'],
-    ['+998 90 222 33 44', 'Usta', 'Bekzod Aliyev'],
+    ['+998 90 333 44 55', tk('Mijoz'), 'Ali Valiyev'],
+    ['+998 90 111 22 33', tk('Sartaroshxona egasi'), 'Jasur Karimov'],
+    ['+998 90 222 33 44', tk('Usta'), 'Bekzod Aliyev'],
   ];
   return (
     <div className="demo-hint">
-      <strong>Sinov versiyasi</strong>
-      <p>Server kerak emas, ma'lumotlar namunaviy va faqat shu telefonda. SMS kod har doim <b className="num">123456</b>. Tayyor hisoblar:</p>
+      <strong>{t("Sinov versiyasi")}</strong>
+      <p>{t("Server kerak emas, ma'lumotlar namunaviy va faqat shu telefonda. SMS kod har doim {code}. Tayyor hisoblar:", { code: '123456' })}</p>
       <div className="demo-people">
         {people.map(([p, role, name]) => (
           <button key={p} type="button" onClick={() => onPick(p)}>
             <span className="num">{p}</span>
-            <small>{role}, {name}</small>
+            <small>{t(role)}, {name}</small>
           </button>
         ))}
       </div>
-      <p>Yangi hisob uchun "Ro'yxatdan o'tish"ni tanlang, istalgan raqam bilan.</p>
-      <button type="button" className="mini" onClick={reset}>Demo ma'lumotlarni qayta tiklash</button>
+      <p>{t("Yangi hisob uchun \"Ro'yxatdan o'tish\"ni tanlang, istalgan raqam bilan.")}</p>
+      <button type="button" className="mini" onClick={reset}>{t("Demo ma'lumotlarni qayta tiklash")}</button>
       {msg && <p role="status">{msg}</p>}
     </div>
   );
@@ -138,15 +143,15 @@ type Kind = 'client' | 'barber';
 function KindPicker({ kind, onChange }: { kind: Kind; onChange: (k: Kind) => void }) {
   return (
     <fieldset>
-      <legend>Ilovadan qanday foydalanasiz?</legend>
+      <legend>{t("Ilovadan qanday foydalanasiz?")}</legend>
       <div className="kinds">
         <button type="button" className="kind" aria-pressed={kind === 'client'} onClick={() => onChange('client')}>
-          <strong>Navbat olaman</strong>
-          <small>Sartarosh tanlab, bo'sh vaqtga yozilaman</small>
+          <strong>{t("Navbat olaman")}</strong>
+          <small>{t("Sartarosh tanlab, bo'sh vaqtga yozilaman")}</small>
         </button>
         <button type="button" className="kind" aria-pressed={kind === 'barber'} onClick={() => onChange('barber')}>
-          <strong>Men sartaroshman</strong>
-          <small>Mijozlarim va kunlik rejam shu yerda bo'ladi</small>
+          <strong>{t("Men sartaroshman")}</strong>
+          <small>{t("Mijozlarim va kunlik rejam shu yerda bo'ladi")}</small>
         </button>
       </div>
     </fieldset>
@@ -185,8 +190,8 @@ function SignIn({
 
   useEffect(() => {
     if (wait <= 0) return;
-    const t = window.setTimeout(() => setWait((w) => w - 1), 1000);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => window.clearTimeout(timer);
   }, [wait]);
 
   const run = async (fn: () => Promise<void>) => {
@@ -236,10 +241,10 @@ function SignIn({
     <div className="err" role="alert">
       {err.text}
       {err.code === 'NOT_REGISTERED' && (
-        <button type="button" className="mini" style={{ marginLeft: 8 }} onClick={() => go('register')}>Ro'yxatdan o'tish</button>
+        <button type="button" className="mini" style={{ marginLeft: 8 }} onClick={() => go('register')}>{t("Ro'yxatdan o'tish")}</button>
       )}
       {err.code === 'ALREADY_REGISTERED' && (
-        <button type="button" className="mini" style={{ marginLeft: 8 }} onClick={() => send(phone, 'login')}>Kirish</button>
+        <button type="button" className="mini" style={{ marginLeft: 8 }} onClick={() => send(phone, 'login')}>{t("Kirish")}</button>
       )}
     </div>
   );
@@ -248,68 +253,68 @@ function SignIn({
     <Screen>
       {step === 'welcome' && (
         <>
-          <h1 className="display auth-h">Sartaroshga navbat, bir necha bosishda</h1>
-          <p className="muted auth-sub">Mijozlar bo'sh vaqtni ko'rib yoziladi, sartaroshlar kunini bir ekranda rejalashtiradi.</p>
+          <h1 className="display auth-h">{t("Sartaroshga navbat, bir necha bosishda")}</h1>
+          <p className="muted auth-sub">{t("Mijozlar bo'sh vaqtni ko'rib yoziladi, sartaroshlar kunini bir ekranda rejalashtiradi.")}</p>
           {notice && <p className="note-box" role="status">{notice}</p>}
           <div className="stack">
-            <button type="button" className="cta center" onClick={() => go('register')}>Ro'yxatdan o'tish</button>
-            <button type="button" className="cta ghost center" onClick={() => go('login')}>Hisobim bor, kirish</button>
+            <button type="button" className="cta center" onClick={() => go('register')}>{t("Ro'yxatdan o'tish")}</button>
+            <button type="button" className="cta ghost center" onClick={() => go('login')}>{t("Hisobim bor, kirish")}</button>
           </div>
           {DEMO && <DemoHint onPick={(p) => { setPhone(p); go('login'); }} />}
           {!DEMO && import.meta.env.VITE_DEV_LOGIN === 'true' && (
-            <button type="button" className="mini" style={{ marginTop: 14 }} onClick={() => go('dev')}>Dev kirish</button>
+            <button type="button" className="mini" style={{ marginTop: 14 }} onClick={() => go('dev')}>{t("Dev kirish")}</button>
           )}
         </>
       )}
 
       {step === 'back' && remembered && (
         <>
-          <h1 className="display auth-h">Qaytganingiz bilan, {remembered.name.split(' ')[0]}</h1>
+          <h1 className="display auth-h">{t('Qaytganingiz bilan, {name}', { name: remembered.name.split(' ')[0] })}</h1>
           <p className="muted auth-sub">
-            <span className="num">{formatPhone(remembered.phone)}</span> raqamiga kirish kodi yuboramiz.
+            {t('{phone} raqamiga kirish kodi yuboramiz.', { phone: formatPhone(remembered.phone) })}
           </p>
           {notice && <p className="note-box" role="status">{notice}</p>}
           {errorBox}
           <div className="stack">
-            <button type="button" className="cta center" disabled={busy} onClick={() => send(remembered.phone, 'login')}>Kirish</button>
-            <button type="button" className="cta ghost center" onClick={() => { onForget(); setPhone(''); go('welcome'); }}>Boshqa hisob</button>
+            <button type="button" className="cta center" disabled={busy} onClick={() => send(remembered.phone, 'login')}>{t("Kirish")}</button>
+            <button type="button" className="cta ghost center" onClick={() => { onForget(); setPhone(''); go('welcome'); }}>{t("Boshqa hisob")}</button>
           </div>
         </>
       )}
 
       {step === 'register' && (
         <>
-          <h1 className="display auth-h">Ro'yxatdan o'tish</h1>
-          <p className="muted auth-sub">Bir marta. Keyin telefoningiz sizni eslab qoladi.</p>
+          <h1 className="display auth-h">{t("Ro'yxatdan o'tish")}</h1>
+          <p className="muted auth-sub">{t("Bir marta. Keyin telefoningiz sizni eslab qoladi.")}</p>
           <label className="fld">
-            <span>Ismingiz</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Masalan: Ali Valiyev" autoComplete="name" />
+            <span>{t("Ismingiz")}</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Masalan: Ali Valiyev")} autoComplete="name" />
           </label>
           <label className="fld">
-            <span>Telefon raqam</span>
+            <span>{t("Telefon raqam")}</span>
             <input type="tel" inputMode="tel" autoComplete="tel" placeholder="+998 90 123 45 67" value={phone} onChange={(e) => setPhone(e.target.value)} />
           </label>
           <KindPicker kind={kind} onChange={setKind} />
           {kind === 'barber' && (
             <label className="fld">
-              <span>Sartaroshxona nomi (ixtiyoriy)</span>
-              <input value={shop} onChange={(e) => setShop(e.target.value)} placeholder="Keyin ham qo'shsa bo'ladi" />
+              <span>{t("Sartaroshxona nomi (ixtiyoriy)")}</span>
+              <input value={shop} onChange={(e) => setShop(e.target.value)} placeholder={t("Keyin ham qo'shsa bo'ladi")} />
             </label>
           )}
           {errorBox}
-          <button type="button" className="cta center" disabled={busy || !canRegister} onClick={() => send(phone, 'register')}>Kod olish</button>
+          <button type="button" className="cta center" disabled={busy || !canRegister} onClick={() => send(phone, 'register')}>{t("Kod olish")}</button>
           <div className="auth-links">
-            <button type="button" className="mini" onClick={() => go('login')}>Hisobim bor, kirish</button>
+            <button type="button" className="mini" onClick={() => go('login')}>{t("Hisobim bor, kirish")}</button>
           </div>
         </>
       )}
 
       {step === 'login' && (
         <>
-          <h1 className="display auth-h">Kirish</h1>
-          <p className="muted auth-sub">Ro'yxatdan o'tgan raqamingizni kiriting, SMS bilan kod yuboramiz.</p>
+          <h1 className="display auth-h">{t("Kirish")}</h1>
+          <p className="muted auth-sub">{t("Ro'yxatdan o'tgan raqamingizni kiriting, SMS bilan kod yuboramiz.")}</p>
           <label className="fld">
-            <span>Telefon raqam</span>
+            <span>{t("Telefon raqam")}</span>
             <input
               type="tel"
               inputMode="tel"
@@ -321,9 +326,9 @@ function SignIn({
             />
           </label>
           {errorBox}
-          <button type="button" className="cta center" disabled={busy || !validPhone(phone)} onClick={() => send(phone, 'login')}>Kod olish</button>
+          <button type="button" className="cta center" disabled={busy || !validPhone(phone)} onClick={() => send(phone, 'login')}>{t("Kod olish")}</button>
           <div className="auth-links">
-            <button type="button" className="mini" onClick={() => go('register')}>Ro'yxatdan o'tish</button>
+            <button type="button" className="mini" onClick={() => go('register')}>{t("Ro'yxatdan o'tish")}</button>
           </div>
           {DEMO && <DemoHint onPick={(p) => setPhone(p)} />}
         </>
@@ -331,13 +336,13 @@ function SignIn({
 
       {step === 'code' && (
         <>
-          <h1 className="display auth-h">SMS kod</h1>
+          <h1 className="display auth-h">{t("SMS kod")}</h1>
           <p className="muted auth-sub">
-            <span className="num">{formatPhone(sent.current) || sent.current}</span> raqamiga 6 xonali kod yuborildi.
-            {devCode && <> Sinov kodi: <b className="num">{devCode}</b></>}
+            {t('{phone} raqamiga 6 xonali kod yuborildi.', { phone: formatPhone(sent.current) || sent.current })}
+            {devCode && <> {t('Sinov kodi')}: <b className="num">{devCode}</b></>}
           </p>
           <label className="fld">
-            <span>Kod</span>
+            <span>{t("Kod")}</span>
             <input
               className="code-in"
               inputMode="numeric"
@@ -354,14 +359,14 @@ function SignIn({
           </label>
           {errorBox}
           <button type="button" className="cta center" disabled={busy || code.length !== 6} onClick={() => verify(code)}>
-            {purpose === 'register' ? "Ro'yxatdan o'tish" : 'Kirish'}
+            {purpose === 'register' ? t("Ro'yxatdan o'tish") : t("Kirish")}
           </button>
           <div className="auth-links">
             <button type="button" className="mini" disabled={busy || wait > 0} onClick={() => send(sent.current, purpose)}>
-              {wait > 0 ? `Qayta yuborish, ${wait} s` : 'Kodni qayta yuborish'}
+              {wait > 0 ? t('Qayta yuborish, {n} s', { n: wait }) : t("Kodni qayta yuborish")}
             </button>
             <button type="button" className="mini" onClick={() => go(purpose === 'register' ? 'register' : remembered && sent.current === remembered.phone ? 'back' : 'login')}>
-              Orqaga
+              {t("Orqaga")}
             </button>
           </div>
         </>
@@ -399,35 +404,35 @@ function Onboarding({ user, onDone, onCancel }: { user: SessionUser; onDone: (r:
 
   return (
     <Screen>
-      <h1 className="display auth-h">Xush kelibsiz</h1>
-      <p className="muted auth-sub">Ikki savol, keyin boshlaymiz.</p>
+      <h1 className="display auth-h">{t("Xush kelibsiz")}</h1>
+      <p className="muted auth-sub">{t("Ikki savol, keyin boshlaymiz.")}</p>
       <label className="fld">
-        <span>Ismingiz</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Masalan: Ali Valiyev" autoComplete="name" />
+        <span>{t("Ismingiz")}</span>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Masalan: Ali Valiyev")} autoComplete="name" />
       </label>
       <fieldset>
-        <legend>Ilovadan qanday foydalanasiz?</legend>
+        <legend>{t("Ilovadan qanday foydalanasiz?")}</legend>
         <div className="kinds">
           <button type="button" className="kind" aria-pressed={kind === 'client'} onClick={() => setKind('client')}>
-            <strong>Navbat olaman</strong>
-            <small>Sartarosh tanlab, bo'sh vaqtga yozilaman</small>
+            <strong>{t("Navbat olaman")}</strong>
+            <small>{t("Sartarosh tanlab, bo'sh vaqtga yozilaman")}</small>
           </button>
           <button type="button" className="kind" aria-pressed={kind === 'barber'} onClick={() => setKind('barber')}>
-            <strong>Men sartaroshman</strong>
-            <small>Mijozlarim va kunlik rejam shu yerda bo'ladi</small>
+            <strong>{t("Men sartaroshman")}</strong>
+            <small>{t("Mijozlarim va kunlik rejam shu yerda bo'ladi")}</small>
           </button>
         </div>
       </fieldset>
       {kind === 'barber' && (
         <label className="fld">
-          <span>Sartaroshxona nomi (ixtiyoriy)</span>
-          <input value={shop} onChange={(e) => setShop(e.target.value)} placeholder="Keyin ham qo'shsa bo'ladi" />
+          <span>{t("Sartaroshxona nomi (ixtiyoriy)")}</span>
+          <input value={shop} onChange={(e) => setShop(e.target.value)} placeholder={t("Keyin ham qo'shsa bo'ladi")} />
         </label>
       )}
       {err && <p className="err" role="alert">{err}</p>}
-      <button type="button" className="cta center" disabled={busy || name.trim().length < 2} onClick={submit}>Boshlash</button>
+      <button type="button" className="cta center" disabled={busy || name.trim().length < 2} onClick={submit}>{t("Boshlash")}</button>
       <div className="auth-links">
-        <button type="button" className="mini" onClick={onCancel}>Boshqa raqam bilan kirish</button>
+        <button type="button" className="mini" onClick={onCancel}>{t("Boshqa raqam bilan kirish")}</button>
       </div>
     </Screen>
   );
@@ -435,6 +440,7 @@ function Onboarding({ user, onDone, onCancel }: { user: SessionUser; onDone: (r:
 
 /* ---------- provider ---------- */
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const lang = useLang();
   const qc = useQueryClient();
   const [state, setState] = useState<State>({ status: 'loading' });
   const [remembered, setRemembered] = useState<RememberedAccount | null>(null);
@@ -472,15 +478,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch((e) => {
         if ((e as { status?: number }).status === 401) {
           setSession(null);
-          setState({ status: 'signin', notice: 'Sessiya tugagan. Qayta kiring.' });
-        } else setState({ status: 'error', message: "Internet yo'q yoki server javob bermayapti.", retry: true });
+          setState({ status: 'signin', notice: t('Sessiya tugagan. Qayta kiring.') });
+        } else setState({ status: 'error', message: t("Internet yo'q yoki server javob bermayapti."), retry: true });
       });
   }, [apply]);
 
   useEffect(() => {
     onSessionLost(() => {
       qc.clear();
-      setState({ status: 'signin', notice: 'Sessiya tugadi. Qayta kiring.' });
+      setState({ status: 'signin', notice: t('Sessiya tugadi. Qayta kiring.') });
     });
     return () => onSessionLost(null);
   }, [qc]);
@@ -521,16 +527,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState({ status: 'signin' });
   }, [qc]);
 
-  if (state.status === 'loading') return <Screen><p className="muted auth-sub">Yuklanmoqda...</p></Screen>;
-  if (state.status === 'error')
-    return (
+  // The server sends reminders, SMS and bot replies in the app's language.
+  const userId = state.status === 'ready' ? state.user.id : null;
+  useEffect(() => {
+    if (userId) api.updateMe({ locale: lang }).catch(() => undefined);
+  }, [userId, lang]);
+
+  let view: ReactNode;
+  if (state.status === 'loading') view = <Screen><p className="muted auth-sub">{t("Yuklanmoqda...")}</p></Screen>;
+  else if (state.status === 'error')
+    view = (
       <Screen>
         <p className="muted auth-sub">{state.message}</p>
-        {state.retry && <button type="button" className="cta center" onClick={restore}>Qayta urinish</button>}
+        {state.retry && <button type="button" className="cta center" onClick={restore}>{t("Qayta urinish")}</button>}
       </Screen>
     );
-  if (state.status === 'signin')
-    return (
+  else if (state.status === 'signin')
+    view = (
       <SignIn
         key={remembered?.phone ?? 'new'}
         onDone={apply}
@@ -543,6 +556,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }}
       />
     );
-  if (state.status === 'onboarding') return <Onboarding user={state.user} onDone={apply} onCancel={signOut} />;
-  return <AuthContext.Provider value={{ user: state.user, apply, refresh, signOut }}>{children}</AuthContext.Provider>;
+  else if (state.status === 'onboarding') view = <Onboarding user={state.user} onDone={apply} onCancel={signOut} />;
+  else view = <AuthContext.Provider value={{ user: state.user, apply, refresh, signOut }}>{children}</AuthContext.Provider>;
+  // Keyed by language: switching remounts the screens (not this provider), so every text is redrawn.
+  return <Fragment key={lang}>{view}</Fragment>;
 }

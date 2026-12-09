@@ -13,6 +13,7 @@ import { TelegramLinkService } from './telegram-link.service';
 import { OtpService } from './otp.service';
 import { SessionsService } from './sessions.service';
 import { verifyInitData } from './telegram-init-data';
+import { Locale, LOCALES, normLocale } from '../i18n/i18n';
 
 export class TelegramLoginDto {
   @IsString() @MaxLength(4096) initData!: string;
@@ -39,7 +40,9 @@ export class OtpVerifyDto {
   @IsOptional() @IsString() @Length(2, 80) name?: string;
 }
 export class UpdateMeDto {
-  @IsString() @Length(2, 80) name!: string;
+  @IsOptional() @IsString() @Length(2, 80) name?: string;
+  /** App language; reminders, SMS and bot replies use it. */
+  @IsOptional() @IsIn(LOCALES) locale?: Locale;
 }
 
 const ua = (h: Record<string, string | string[] | undefined>) => {
@@ -150,9 +153,9 @@ export class AuthController {
 
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('otp/send')
-  async otpSend(@Body() dto: OtpSendDto) {
+  async otpSend(@Body() dto: OtpSendDto, @Headers('accept-language') lang?: string) {
     await this.auth.checkPurpose(this.otp.phoneOrThrow(dto.phone), dto.purpose);
-    return this.otp.send(dto.phone);
+    return this.otp.send(dto.phone, normLocale(lang));
   }
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
@@ -181,6 +184,7 @@ export class MeController {
       phoneVerified: !!user.phoneVerifiedAt,
       barberId: user.barber?.id ?? null,
       telegramLinked: user.telegramId != null,
+      locale: user.locale,
     };
   }
 
@@ -191,7 +195,10 @@ export class MeController {
 
   @Patch()
   async update(@CurrentUser() u: AuthUser, @Body() dto: UpdateMeDto) {
-    await this.prisma.user.update({ where: { id: u.id }, data: { name: dto.name.trim() } });
+    await this.prisma.user.update({
+      where: { id: u.id },
+      data: { ...(dto.name ? { name: dto.name.trim() } : {}), ...(dto.locale ? { locale: dto.locale } : {}) },
+    });
     return this.view(u.id);
   }
 

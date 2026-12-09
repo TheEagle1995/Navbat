@@ -1,3 +1,4 @@
+import { acceptLanguage, Lang, t, trError } from './i18n';
 import { getItem, removeItem, setItem } from './storage';
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined) || '/api/v1';
@@ -206,7 +207,7 @@ export class ApiError extends Error {
   }
 }
 
-export const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : "Tarmoq xatosi. Qayta urinib ko'ring.");
+export const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : t("Tarmoq xatosi. Qayta urinib ko'ring."));
 
 /* ---------- session ---------- */
 let token: string | null = null;
@@ -265,7 +266,7 @@ function renewSession(): Promise<boolean> {
     try {
       const res = await fetch(BASE + '/auth/refresh', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'accept-language': acceptLanguage() },
         body: JSON.stringify({ refreshToken: rt }),
       });
       if (!res.ok) {
@@ -285,7 +286,7 @@ function renewSession(): Promise<boolean> {
 
 function toError(status: number, json: Record<string, unknown> | null): ApiError {
   const m = json?.message;
-  const message = Array.isArray(m) ? m.join('. ') : typeof m === 'string' ? m : `Xato ${status}`;
+  const message = Array.isArray(m) ? m.map((x) => trError(String(x))).join('. ') : typeof m === 'string' ? trError(m) : t('Xato {status}', { status });
   return new ApiError(status, message, typeof json?.code === 'string' ? json.code : undefined, json ?? undefined);
 }
 
@@ -299,7 +300,7 @@ async function req<T>(method: string, path: string, body?: unknown, retried = fa
   }
   const res = await fetch(BASE + path, {
     method,
-    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: { 'content-type': 'application/json', 'accept-language': acceptLanguage(), ...(token ? { authorization: `Bearer ${token}` } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (res.status === 401 && !retried && !path.startsWith('/auth/') && storedRefreshToken()) {
@@ -336,7 +337,7 @@ export const api = {
       req<AuthResult & { isNew?: boolean }>('POST', '/auth/otp/verify', { phone, code, name }),
   },
   me: () => req<Me>('GET', '/me'),
-  updateMe: (b: { name: string }) => req<Me>('PATCH', '/me', b),
+  updateMe: (b: { name?: string; locale?: Lang }) => req<Me>('PATCH', '/me', b),
   /** Opens the bot so Telegram becomes the user's notification channel. */
   telegramLink: () => req<{ url: string | null; expiresAt?: string; linked?: boolean }>('POST', '/me/telegram-link'),
   unlinkTelegram: () => req<Me>('DELETE', '/me/telegram'),

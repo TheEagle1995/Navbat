@@ -5,6 +5,7 @@ import { addDays, dateKeyOf, dayShort, durLabel, hm, minutesOf, money, moneyShor
 import { haptic, tg } from './telegram';
 import { Avatar, DayStrip, Empty, Icon, QueryError, Skeletons, useUi } from './ui';
 import { Plan } from './barber';
+import { t, tk } from './i18n';
 
 const num = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -32,18 +33,18 @@ function ProBanner({ shop }: { shop: ShopView }) {
   const p = shop.pro;
   const text =
     p.status === 'TRIALING'
-      ? `Pro sinov: ${p.daysLeft} kun qoldi`
+      ? t('Pro sinov: {n} kun qoldi', { n: p.daysLeft })
       : p.status === 'ACTIVE'
-        ? `Pro faol, ${fmtDate(p.activeUntil)} gacha`
-        : 'Pro obuna tugagan';
+        ? t('Pro faol, {date} gacha', { date: fmtDate(p.activeUntil) })
+        : t('Pro obuna tugagan');
   const tone = p.status === 'ACTIVE' ? 'ok' : p.status === 'TRIALING' && p.daysLeft > 3 ? 'trial' : 'warn';
   return (
     <button type="button" className={`probanner ${tone}`} onClick={() => openSheet((close) => <SubscriptionSheet close={close} />)}>
       <span className="grow">
         <strong>{text}</strong>
-        <small>{p.status === 'ACTIVE' ? "Obunani boshqarish va to'lovlar" : 'Jamoa funksiyalarini davom ettirish uchun obunani faollashtiring'}</small>
+        <small>{p.status === 'ACTIVE' ? t("Obunani boshqarish va to'lovlar") : t("Jamoa funksiyalarini davom ettirish uchun obunani faollashtiring")}</small>
       </span>
-      <span className="probanner-cta">{p.status === 'ACTIVE' ? 'Obuna' : 'Faollashtirish'}</span>
+      <span className="probanner-cta">{p.status === 'ACTIVE' ? t("Obuna") : t("Faollashtirish")}</span>
     </button>
   );
 }
@@ -55,20 +56,20 @@ function Paywall({ compact = false }: { compact?: boolean }) {
   const owner = shop.data?.role === 'owner';
   return (
     <div className={`paywall ${compact ? 'compact' : ''}`}>
-      <strong>Bu Pro funksiyasi</strong>
+      <strong>{t("Bu Pro funksiyasi")}</strong>
       {!compact && (
         <ul>
-          <li>Har bir ustaning bugungi kuni bir ekranda</li>
-          <li>Tushum, kelmaganlar va yangi mijozlar statistikasi</li>
-          <li>Ustaning nomidan navbat qo'shish</li>
-          <li>Yangi ustalarni taklif qilish</li>
+          <li>{t("Har bir ustaning bugungi kuni bir ekranda")}</li>
+          <li>{t("Tushum, kelmaganlar va yangi mijozlar statistikasi")}</li>
+          <li>{t("Ustaning nomidan navbat qo'shish")}</li>
+          <li>{t("Yangi ustalarni taklif qilish")}</li>
         </ul>
       )}
-      <p className="muted">Ustalarning o'z rejasi va mijozlari obunasiz ham ishlayveradi.</p>
+      <p className="muted">{t("Ustalarning o'z rejasi va mijozlari obunasiz ham ishlayveradi.")}</p>
       {owner ? (
-        <button type="button" className="cta center" onClick={() => openSheet((close) => <SubscriptionSheet close={close} />)}>Pro'ni faollashtirish</button>
+        <button type="button" className="cta center" onClick={() => openSheet((close) => <SubscriptionSheet close={close} />)}>{t("Pro'ni faollashtirish")}</button>
       ) : (
-        <p className="muted">Obunani sartaroshxona egasi faollashtiradi.</p>
+        <p className="muted">{t("Obunani sartaroshxona egasi faollashtiradi.")}</p>
       )}
     </div>
   );
@@ -91,7 +92,7 @@ function SubscriptionSheet({ close }: { close: () => void }) {
     qc.invalidateQueries({ queryKey: ['shopStats'] });
     setPending(null);
     close();
-    toast("To'lov qabul qilindi. Pro faollashdi.");
+    toast(t("To'lov qabul qilindi. Pro faollashdi."));
   };
 
   // After the user returns from Payme, the order flips to PAID when Payme calls our server.
@@ -105,18 +106,18 @@ function SubscriptionSheet({ close }: { close: () => void }) {
         if (p.status === 'PAID') done();
         else if (p.status === 'CANCELLED') {
           setPending(null);
-          setErr("To'lov bekor qilindi. Qayta urinib ko'rishingiz mumkin.");
+          setErr(t("To'lov bekor qilindi. Qayta urinib ko'rishingiz mumkin."));
         }
       } catch {
         /* retry on next tick */
       }
     };
-    const t = window.setInterval(tick, 3000);
+    const timer = window.setInterval(tick, 3000);
     const vis = () => document.visibilityState === 'visible' && tick();
     document.addEventListener('visibilitychange', vis);
     return () => {
       stop = true;
-      window.clearInterval(t);
+      window.clearInterval(timer);
       document.removeEventListener('visibilitychange', vis);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -140,45 +141,45 @@ function SubscriptionSheet({ close }: { close: () => void }) {
   const via: PayProvider | undefined = provider ?? s.providers[0];
   const NAMES: Record<PayProvider, string> = { PAYME: 'Payme', CLICK: 'Click' };
   const statusLine =
-    s.status === 'ACTIVE' ? `Faol, ${fmtDate(s.activeUntil)} gacha` : s.status === 'TRIALING' ? `Bepul sinov, ${s.daysLeft} kun qoldi` : 'Tugagan';
+    s.status === 'ACTIVE' ? t('Faol, {date} gacha', { date: fmtDate(s.activeUntil) }) : s.status === 'TRIALING' ? t('Bepul sinov, {n} kun qoldi', { n: s.daysLeft }) : t('Tugagan');
 
   return (
     <>
-      <h2>Navbat Pro</h2>
+      <h2>{t("Navbat Pro")}</h2>
       <div className="sum">
-        <div className="r"><span>Holat</span><b>{statusLine}</b></div>
-        {s.barbers != null && <div className="r"><span>Ustalar</span><b className="num">{s.barbers}</b></div>}
-        {s.pricePerSeatUzs != null && <div className="r"><span>Narx</span><b className="num">{money(s.pricePerSeatUzs)} / usta / oy</b></div>}
+        <div className="r"><span>{t("Holat")}</span><b>{statusLine}</b></div>
+        {s.barbers != null && <div className="r"><span>{t("Ustalar")}</span><b className="num">{s.barbers}</b></div>}
+        {s.pricePerSeatUzs != null && <div className="r"><span>{t("Narx")}</span><b className="num">{money(s.pricePerSeatUzs)} / {t('usta')} / {t('oy')}</b></div>}
       </div>
       {!s.isOwner ? (
-        <p className="muted">Obunani sartaroshxona egasi boshqaradi.</p>
+        <p className="muted">{t("Obunani sartaroshxona egasi boshqaradi.")}</p>
       ) : (
         <>
           <fieldset>
-            <legend>Muddat</legend>
+            <legend>{t("Muddat")}</legend>
             <div className="plans">
               {s.options.map((o) => (
                 <button key={o.months} type="button" className="plan" aria-pressed={pick === o.months} onClick={() => setPick(o.months)}>
-                  <span className="plan-m">{o.months} oy</span>
+                  <span className="plan-m">{t('{n} oy', { n: o.months })}</span>
                   <b className="num">{money(o.amountUzs)}</b>
-                  <small className="num">{money(o.monthlyUzs)} / oy</small>
+                  <small className="num">{money(o.monthlyUzs)} / {t('oy')}</small>
                   {o.discountPct > 0 && <em>-{o.discountPct}%</em>}
                 </button>
               ))}
             </div>
           </fieldset>
-          {chosen && <p className="muted small">{chosen.seats} usta hisobidan. Muddat hozirgi obuna yoki sinov tugagan kundan boshlab qo'shiladi.</p>}
+          {chosen && <p className="muted small">{t("{n} usta hisobidan. Muddat hozirgi obuna yoki sinov tugagan kundan boshlab qo'shiladi.", { n: chosen.seats })}</p>}
           {pending ? (
-            <div className="waiting" role="status"><i aria-hidden="true" />To'lov kutilmoqda. To'lovni yakunlab, ilovaga qayting.</div>
+            <div className="waiting" role="status"><i aria-hidden="true" />{t("To'lov kutilmoqda. To'lovni yakunlab, ilovaga qayting.")}</div>
           ) : null}
           {err && <p className="err" role="alert">{err}</p>}
           {!via ? (
-            <p className="note-box">Onlayn to'lov hali ulanmagan. Naqd yoki o'tkazma orqali to'lash uchun administrator bilan bog'laning.</p>
+            <p className="note-box">{t("Onlayn to'lov hali ulanmagan. Naqd yoki o'tkazma orqali to'lash uchun administrator bilan bog'laning.")}</p>
           ) : (
             <>
               {s.providers.length > 1 && (
                 <fieldset>
-                  <legend>To'lov usuli</legend>
+                  <legend>{t("To'lov usuli")}</legend>
                   <div className="seg3" style={{ gridTemplateColumns: `repeat(${s.providers.length},1fr)` }}>
                     {s.providers.map((p) => (
                       <button key={p} type="button" className="chip" aria-pressed={via === p} onClick={() => setProvider(p)}>{NAMES[p]}</button>
@@ -187,17 +188,17 @@ function SubscriptionSheet({ close }: { close: () => void }) {
                 </fieldset>
               )}
               <button type="button" className="cta center" disabled={pay.isPending || !chosen} onClick={() => pay.mutate(via)}>
-                {`${NAMES[via]} orqali to'lash${chosen ? `, ${money(chosen.amountUzs)}` : ''}`}
+                {`${t("{provider} orqali to'lash", { provider: NAMES[via] })}${chosen ? `, ${money(chosen.amountUzs)}` : ''}`}
               </button>
-              {DEMO && <p className="muted small" style={{ marginTop: 8 }}>Demo: to'lov darhol muvaffaqiyatli bo'ladi, pul yechilmaydi.</p>}
+              {DEMO && <p className="muted small" style={{ marginTop: 8 }}>{t("Demo: to'lov darhol muvaffaqiyatli bo'ladi, pul yechilmaydi.")}</p>}
             </>
           )}
           {s.payments.length > 0 && (
             <>
-              <div className="grp">To'lovlar</div>
+              <div className="grp">{t("To'lovlar")}</div>
               <div className="sum">
                 {s.payments.map((p) => (
-                  <div className="r" key={p.id}><span>{fmtDate(p.paidAt)}, {p.months} oy</span><b className="num">{money(p.amountUzs)}</b></div>
+                  <div className="r" key={p.id}><span>{fmtDate(p.paidAt)}, {t('{n} oy', { n: p.months })}</span><b className="num">{money(p.amountUzs)}</b></div>
                 ))}
               </div>
             </>
@@ -218,7 +219,7 @@ function DemoExpire({ close }: { close: () => void }) {
     await qc.invalidateQueries();
     close();
   };
-  return <button type="button" className="mini" style={{ marginTop: 12 }} onClick={run}>Demo: obunani tugatish</button>;
+  return <button type="button" className="mini" style={{ marginTop: 12 }} onClick={run}>{t("Demo: obunani tugatish")}</button>;
 }
 
 /* ====================== entry ====================== */
@@ -245,24 +246,24 @@ function NoShop() {
   const { openSheet } = useUi();
   return (
     <section className="pad">
-      <h1 className="display">Jamoa</h1>
-      <p className="sub">Bir nechta usta bitta sartaroshxonada ishlasa, egasi hammaning kunini va tushumini bir joyda ko'radi.</p>
+      <h1 className="display">{t("Jamoa")}</h1>
+      <p className="sub">{t("Bir nechta usta bitta sartaroshxonada ishlasa, egasi hammaning kunini va tushumini bir joyda ko'radi.")}</p>
       <div className="card choice">
         <Icon name="store" />
         <div className="grow">
-          <strong>Sartaroshxonam bor</strong>
-          <small>Yarating va ustalarni kod orqali taklif qiling. Jamoa funksiyalari Pro obunada, birinchi 14 kun bepul.</small>
+          <strong>{t("Sartaroshxonam bor")}</strong>
+          <small>{t("Yarating va ustalarni kod orqali taklif qiling. Jamoa funksiyalari Pro obunada, birinchi 14 kun bepul.")}</small>
         </div>
       </div>
-      <button type="button" className="cta center" onClick={() => openSheet((close) => <CreateShopSheet close={close} />)}>Sartaroshxona yaratish</button>
+      <button type="button" className="cta center" onClick={() => openSheet((close) => <CreateShopSheet close={close} />)}>{t("Sartaroshxona yaratish")}</button>
       <div className="card choice" style={{ marginTop: 18 }}>
         <Icon name="users" />
         <div className="grow">
-          <strong>Men ustaman</strong>
-          <small>Egasi bergan kodni kiriting. Mijozlaringiz va rejangiz o'zingizda qoladi.</small>
+          <strong>{t("Men ustaman")}</strong>
+          <small>{t("Egasi bergan kodni kiriting. Mijozlaringiz va rejangiz o'zingizda qoladi.")}</small>
         </div>
       </div>
-      <button type="button" className="cta ghost center" onClick={() => openSheet((close) => <JoinSheet close={close} />)}>Kod bilan qo'shilish</button>
+      <button type="button" className="cta ghost center" onClick={() => openSheet((close) => <JoinSheet close={close} />)}>{t("Kod bilan qo'shilish")}</button>
     </section>
   );
 }
@@ -279,16 +280,16 @@ function CreateShopSheet({ close }: { close: () => void }) {
       qc.setQueryData(['shop'], s);
       qc.invalidateQueries({ queryKey: ['meBarber'] });
       close();
-      toast('Sartaroshxona yaratildi. Endi ustalarni taklif qiling.');
+      toast(t("Sartaroshxona yaratildi. Endi ustalarni taklif qiling."));
     },
   });
   return (
     <>
-      <h2>Sartaroshxona yaratish</h2>
-      <label className="fld"><span>Nomi</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Masalan: Usta Barbershop" /></label>
-      <label className="fld"><span>Manzil (ixtiyoriy)</span><input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Ko'cha, mo'ljal" /></label>
+      <h2>{t("Sartaroshxona yaratish")}</h2>
+      <label className="fld"><span>{t("Nomi")}</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Masalan: Usta Barbershop")} /></label>
+      <label className="fld"><span>{t("Manzil (ixtiyoriy)")}</span><input value={address} onChange={(e) => setAddress(e.target.value)} placeholder={t("Ko'cha, mo'ljal")} /></label>
       {m.error && <p className="err" role="alert">{errMsg(m.error)}</p>}
-      <button type="button" className="cta center" disabled={name.trim().length < 2 || m.isPending} onClick={() => m.mutate()}>Yaratish</button>
+      <button type="button" className="cta center" disabled={name.trim().length < 2 || m.isPending} onClick={() => m.mutate()}>{t("Yaratish")}</button>
     </>
   );
 }
@@ -304,19 +305,19 @@ function JoinSheet({ initial = '', close }: { initial?: string; close: () => voi
       haptic('success');
       qc.setQueryData(['shop'], s);
       close();
-      toast(`${s.name} jamoasiga qo'shildingiz`);
+      toast(t("{name} jamoasiga qo'shildingiz", { name: s.name }));
     },
   });
   return (
     <>
-      <h2>Kod bilan qo'shilish</h2>
-      <p className="muted" style={{ marginBottom: 12 }}>Egasi sizga ulashgan 8 belgili kodni kiriting. Mijozlaringiz, xizmatlaringiz va ish vaqtingiz o'zgarmaydi.</p>
+      <h2>{t("Kod bilan qo'shilish")}</h2>
+      <p className="muted" style={{ marginBottom: 12 }}>{t("Egasi sizga ulashgan 8 belgili kodni kiriting. Mijozlaringiz, xizmatlaringiz va ish vaqtingiz o'zgarmaydi.")}</p>
       <label className="fld">
-        <span>Kod</span>
-        <input className="code-in" value={code} maxLength={12} autoCapitalize="characters" autoComplete="off" onChange={(e) => setCode(e.target.value)} placeholder="ABCD2345" />
+        <span>{t("Kod")}</span>
+        <input className="code-in" value={code} maxLength={12} autoCapitalize="characters" autoComplete="off" onChange={(e) => setCode(e.target.value)} placeholder={t("ABCD2345")} />
       </label>
       {m.error && <p className="err" role="alert">{errMsg(m.error)}</p>}
-      <button type="button" className="cta center" disabled={clean.length < 6 || m.isPending} onClick={() => m.mutate()}>Qo'shilish</button>
+      <button type="button" className="cta center" disabled={clean.length < 6 || m.isPending} onClick={() => m.mutate()}>{t("Qo'shilish")}</button>
     </>
   );
 }
@@ -329,12 +330,12 @@ function MemberView({ shop }: { shop: ShopView }) {
       <h1 className="display">{shop.name}</h1>
       <p className="sub">{shop.address || shop.city}</p>
       {!proOn(shop) && (
-        <p className="note-box">Sartaroshxonaning Pro obunasi tugagan. O'z rejangiz va mijozlaringiz bilan ishlashda davom etasiz; jamoa funksiyalari egasi obunani yangilaganda qaytadi.</p>
+        <p className="note-box">{t("Sartaroshxonaning Pro obunasi tugagan. O'z rejangiz va mijozlaringiz bilan ishlashda davom etasiz; jamoa funksiyalari egasi obunani yangilaganda qaytadi.")}</p>
       )}
-      <div className="sect">Jamoa</div>
+      <div className="sect">{t("Jamoa")}</div>
       <TeamList shop={shop} />
       <button type="button" className="cta ghost center" style={{ marginTop: 16, color: 'var(--red)' }} onClick={() => openSheet((close) => <LeaveSheet shop={shop} close={close} />)}>
-        Sartaroshxonadan chiqish
+        {t("Sartaroshxonadan chiqish")}
       </button>
     </section>
   );
@@ -348,17 +349,17 @@ function LeaveSheet({ shop, close }: { shop: ShopView; close: () => void }) {
     onSuccess: () => {
       qc.setQueryData(['shop'], null);
       close();
-      toast('Sartaroshxonadan chiqdingiz');
+      toast(t("Sartaroshxonadan chiqdingiz"));
     },
   });
   return (
     <>
-      <h2>{shop.name}dan chiqasizmi?</h2>
-      <p className="muted" style={{ marginBottom: 12 }}>Mijozlaringiz, navbatlaringiz va sozlamalaringiz o'zingizda qoladi. Egasi endi ularni ko'rmaydi.</p>
+      <h2>{t('{name}dan chiqasizmi?', { name: shop.name })}</h2>
+      <p className="muted" style={{ marginBottom: 12 }}>{t("Mijozlaringiz, navbatlaringiz va sozlamalaringiz o'zingizda qoladi. Egasi endi ularni ko'rmaydi.")}</p>
       {m.error && <p className="err" role="alert">{errMsg(m.error)}</p>}
       <div className="stack">
-        <button type="button" className="cta danger center" disabled={m.isPending} onClick={() => m.mutate()}>Chiqish</button>
-        <button type="button" className="cta ghost center" onClick={close}>Qolish</button>
+        <button type="button" className="cta danger center" disabled={m.isPending} onClick={() => m.mutate()}>{t("Chiqish")}</button>
+        <button type="button" className="cta ghost center" onClick={close}>{t("Qolish")}</button>
       </div>
     </>
   );
@@ -371,14 +372,14 @@ function TeamList({ shop, onRemove }: { shop: ShopView; onRemove?: (id: string, 
         <div className="row-c" key={b.id}>
           <Avatar name={b.displayName} />
           <span className="grow">
-            <strong>{b.displayName}{b.isMe ? ' (siz)' : ''}</strong>
+            <strong>{b.displayName}{b.isMe ? t(" (siz)") : ''}</strong>
             <small>
-              {b.isOwner ? 'Egasi' : 'Usta'}
-              {b.ratingAvg != null ? `, ${Number(b.ratingAvg).toFixed(1)} reyting` : ''}
-              {b.servicesCount === 0 ? ', xizmat qo\'shilmagan' : ''}
+              {b.isOwner ? t("Egasi") : t("Usta")}
+              {b.ratingAvg != null ? `, ${t('{n} reyting', { n: Number(b.ratingAvg).toFixed(1) })}` : ''}
+              {b.servicesCount === 0 ? t(", xizmat qo'shilmagan") : ''}
             </small>
           </span>
-          {onRemove && !b.isOwner && <button type="button" className="mini" onClick={() => onRemove(b.id, b.displayName)}>Chiqarish</button>}
+          {onRemove && !b.isOwner && <button type="button" className="mini" onClick={() => onRemove(b.id, b.displayName)}>{t("Chiqarish")}</button>}
         </div>
       ))}
     </div>
@@ -395,11 +396,11 @@ function OwnerView({ shop }: { shop: ShopView }) {
   return (
     <section className="pad">
       <h1 className="display">{shop.name}</h1>
-      <p className="sub">{shop.barbers.length} usta{shop.address ? `, ${shop.address}` : ''}</p>
+      <p className="sub">{t('{n} usta', { n: shop.barbers.length })}{shop.address ? `, ${shop.address}` : ''}</p>
       <ProBanner shop={shop} />
-      <div className="seg wide" role="group" aria-label="Bo'lim">
-        {([['day', 'Bugun'], ['stats', 'Statistika'], ['team', 'Jamoa']] as [OwnerPane, string][]).map(([k, l]) => (
-          <button key={k} type="button" aria-pressed={pane === k} onClick={() => setPane(k)}>{l}</button>
+      <div className="seg wide" role="group" aria-label={t("Bo'lim")}>
+        {([['day', tk('Bugun')], ['stats', tk('Statistika')], ['team', tk('Jamoa')]] as [OwnerPane, string][]).map(([k, l]) => (
+          <button key={k} type="button" aria-pressed={pane === k} onClick={() => setPane(k)}>{t(l)}</button>
         ))}
       </div>
       {pane === 'team' ? (
@@ -421,8 +422,8 @@ function ShopDayPane({ onOpen }: { onOpen: (id: string, name: string) => void })
   const day = useQuery({ queryKey: ['shopDay', date], queryFn: () => api.shop.day(date), refetchInterval: 60_000 });
   const [now, setNow] = useState(() => minutesOf(new Date()));
   useEffect(() => {
-    const t = window.setInterval(() => setNow(minutesOf(new Date())), 30_000);
-    return () => window.clearInterval(t);
+    const timer = window.setInterval(() => setNow(minutesOf(new Date())), 30_000);
+    return () => window.clearInterval(timer);
   }, []);
   const isToday = date === today;
 
@@ -441,11 +442,11 @@ function ShopDayPane({ onOpen }: { onOpen: (id: string, name: string) => void })
       {day.data && (
         <>
           <div className="stats">
-            <div><b className="num">{day.data.totals.count}</b><span>navbat</span></div>
-            <div><b className="num">{moneyShort(day.data.totals.incomeUzs)}</b><span>so'm tushum</span></div>
-            <div><b className="num">{day.data.totals.freeMin >= 60 ? `${Math.floor(day.data.totals.freeMin / 60)}:${String(day.data.totals.freeMin % 60).padStart(2, '0')}` : day.data.totals.freeMin}</b><span>{day.data.totals.freeMin >= 60 ? "soat bo'sh" : "daq bo'sh"}</span></div>
+            <div><b className="num">{day.data.totals.count}</b><span>{t('navbat')}</span></div>
+            <div><b className="num">{moneyShort(day.data.totals.incomeUzs)}</b><span>{t("so'm tushum")}</span></div>
+            <div><b className="num">{day.data.totals.freeMin >= 60 ? `${Math.floor(day.data.totals.freeMin / 60)}:${String(day.data.totals.freeMin % 60).padStart(2, '0')}` : day.data.totals.freeMin}</b><span>{day.data.totals.freeMin >= 60 ? t("soat bo'sh") : t("daq bo'sh")}</span></div>
           </div>
-          {day.data.barbers.length === 0 && <Empty title="Faol usta yo'q">Jamoa bo'limidan ustalarni taklif qiling.</Empty>}
+          {day.data.barbers.length === 0 && <Empty title={t("Faol usta yo'q")}>{t("Jamoa bo'limidan ustalarni taklif qiling.")}</Empty>}
           {day.data.barbers.map((r) => (
             <BarberDayCard key={r.barber.id} row={r} isToday={isToday} now={now} x={x} w={w} start={START} end={END} onOpen={() => onOpen(r.barber.id, r.barber.displayName)} />
           ))}
@@ -479,22 +480,22 @@ function BarberDayCard({
   const next = isToday ? live.find((b) => (b.status === 'CONFIRMED' || b.status === 'PENDING') && b.startMin >= now - 5) : undefined;
   const off = row.working.length === 0;
   let status: { text: string; tone: '' | 'busy' | 'free' | 'off' };
-  if (off) status = { text: 'Dam olish kuni', tone: 'off' };
-  else if (!isToday) status = { text: `${row.summary.count} navbat`, tone: '' };
-  else if (inChair) status = { text: `Stulda, ${hm(inChair.endMin)} gacha`, tone: 'busy' };
-  else if (next && next.startMin - now <= 10) status = { text: `${hm(next.startMin)} da mijoz`, tone: 'busy' };
-  else if (row.working.some((r) => r.start <= now && now < r.end)) status = { text: next ? `Bo'sh, keyingisi ${hm(next.startMin)}` : "Bo'sh", tone: 'free' };
-  else if (row.working.some((r) => r.start > now) && row.working.some((r) => r.end <= now)) status = { text: 'Tanaffus', tone: 'off' };
-  else status = { text: 'Ish vaqtidan tashqari', tone: 'off' };
+  if (off) status = { text: t("Dam olish kuni"), tone: 'off' };
+  else if (!isToday) status = { text: t('{n} navbat', { n: row.summary.count }), tone: '' };
+  else if (inChair) status = { text: t('Stulda, {time} gacha', { time: hm(inChair.endMin) }), tone: 'busy' };
+  else if (next && next.startMin - now <= 10) status = { text: t('{time} da mijoz', { time: hm(next.startMin) }), tone: 'busy' };
+  else if (row.working.some((r) => r.start <= now && now < r.end)) status = { text: next ? t("Bo'sh, keyingisi {time}", { time: hm(next.startMin) }) : t("Bo'sh"), tone: 'free' };
+  else if (row.working.some((r) => r.start > now) && row.working.some((r) => r.end <= now)) status = { text: t("Tanaffus"), tone: 'off' };
+  else status = { text: t("Ish vaqtidan tashqari"), tone: 'off' };
 
   return (
-    <button type="button" className="scard" onClick={onOpen} aria-label={`${row.barber.displayName} kunini ochish`}>
+    <button type="button" className="scard" onClick={onOpen} aria-label={t('{name} kunini ochish', { name: row.barber.displayName })}>
       <div className="scard-top">
         <strong>{row.barber.displayName}</strong>
         <span className={`pill ${status.tone}`}>{status.text}</span>
       </div>
       {!off && (
-        <div className="tbar" role="img" aria-label={`${row.barber.displayName}: ${row.summary.count} navbat, ${durLabel(row.freeMin)} bo'sh`}>
+        <div className="tbar" role="img" aria-label={`${row.barber.displayName}: ${t('{n} navbat', { n: row.summary.count })}, ${durLabel(row.freeMin)} ${t("bo'sh")}`}>
           {row.working.map((r) => <i key={`w${r.start}`} className="work" style={{ left: x(r.start), width: w(r.start, r.end) }} />)}
           {row.bookings.map((b) => (
             <i
@@ -511,10 +512,10 @@ function BarberDayCard({
         <div className="tbar-scale num" aria-hidden="true"><span>{hm(start)}</span><span>{hm(end)}</span></div>
       )}
       {!off && <div className="scard-foot">
-        <span><b className="num">{row.summary.count}</b> navbat</span>
-        <span><b className="num">{num(row.summary.incomeUzs)}</b> so'm</span>
-        <span><b className="num">{durLabel(row.freeMin)}</b> bo'sh</span>
-        {row.summary.noShow > 0 && <span className="bad"><b className="num">{row.summary.noShow}</b> kelmadi</span>}
+        <span><b className="num">{row.summary.count}</b> {t('navbat')}</span>
+        <span><b className="num">{num(row.summary.incomeUzs)}</b> {t("so'm")}</span>
+        <span><b className="num">{durLabel(row.freeMin)}</b> {t("bo'sh")}</span>
+        {row.summary.noShow > 0 && <span className="bad"><b className="num">{row.summary.noShow}</b> {t('kelmadi')}</span>}
       </div>}
     </button>
   );
@@ -531,8 +532,8 @@ function TeamMemberPlan({ id, name, onBack }: { id: string; name: string; onBack
   return (
     <>
       <div className="pad" style={{ paddingBottom: 0 }}>
-        <button type="button" className="back" onClick={back}><Icon name="back" className="sm" />Sartaroshxona</button>
-        <p className="scope-note">Siz <b>{name}</b> rejasida ishlayapsiz. Qo'shgan navbatlaringiz uning kalendariga tushadi va unga xabar boradi.</p>
+        <button type="button" className="back" onClick={back}><Icon name="back" className="sm" />{t('Sartaroshxona')}</button>
+        <p className="scope-note">{t("Siz {name} rejasida ishlayapsiz. Qo'shgan navbatlaringiz uning kalendariga tushadi va unga xabar boradi.", { name })}</p>
       </div>
       {self.isLoading && <section className="pad"><Skeletons n={3} /></section>}
       {self.error && <section className="pad">{isProRequired(self.error) ? <Paywall /> : <QueryError error={self.error} retry={() => self.refetch()} />}</section>}
@@ -542,9 +543,9 @@ function TeamMemberPlan({ id, name, onBack }: { id: string; name: string; onBack
 }
 
 const PERIODS: { label: string; days: number }[] = [
-  { label: 'Bugun', days: 1 },
-  { label: '7 kun', days: 7 },
-  { label: '30 kun', days: 30 },
+  { label: tk("Bugun"), days: 1 },
+  { label: tk("7 kun"), days: 7 },
+  { label: tk("30 kun"), days: 30 },
 ];
 
 function StatsPane() {
@@ -553,29 +554,29 @@ function StatsPane() {
   const from = addDays(today, -(PERIODS[p].days - 1));
   const st = useQuery({ queryKey: ['shopStats', from, today], queryFn: () => api.shop.stats(from, today) });
   const max = Math.max(1, ...(st.data?.barbers.map((b) => b.incomeUzs) ?? [1]));
-  const t = st.data?.totals;
+  const tot = st.data?.totals;
   return (
     <>
       <div className="chips" style={{ marginBottom: 14 }}>
         {PERIODS.map((x, i) => (
-          <button key={x.label} type="button" className="chip" aria-pressed={p === i} onClick={() => setP(i)}>{x.label}</button>
+          <button key={x.label} type="button" className="chip" aria-pressed={p === i} onClick={() => setP(i)}>{t(x.label)}</button>
         ))}
       </div>
       <p className="muted" style={{ marginTop: -6, marginBottom: 12 }}>
-        {PERIODS[p].days === 1 ? dayShort(today) : `${dayShort(from)} – ${dayShort(today)}`}. Tushum faqat tugagan navbatlardan.
+        {PERIODS[p].days === 1 ? dayShort(today) : `${dayShort(from)} – ${dayShort(today)}`}. {t('Tushum faqat tugagan navbatlardan.')}
       </p>
       {st.isLoading && <Skeletons n={3} />}
       {st.error && (isProRequired(st.error) ? <Paywall /> : <QueryError error={st.error} retry={() => st.refetch()} />)}
-      {t && st.data && (
+      {tot && st.data && (
         <>
           <div className="kpis">
-            <div className="kpi main"><span>Tushum</span><b className="num">{num(t.incomeUzs)}</b><small>so'm</small></div>
-            <div className="kpi"><span>Tugagan</span><b className="num">{t.completed}</b></div>
-            <div className="kpi"><span>O'rtacha chek</span><b className="num">{num(t.avgTicketUzs)}</b></div>
-            <div className="kpi"><span>Kelmagan</span><b className="num">{t.booked ? pct(t.noShow / t.booked) : '0%'}</b></div>
-            <div className="kpi"><span>Yangi mijoz</span><b className="num">{t.newCustomers}</b></div>
+            <div className="kpi main"><span>{t("Tushum")}</span><b className="num">{num(tot.incomeUzs)}</b><small>{t("so'm")}</small></div>
+            <div className="kpi"><span>{t("Tugagan")}</span><b className="num">{tot.completed}</b></div>
+            <div className="kpi"><span>{t("O'rtacha chek")}</span><b className="num">{num(tot.avgTicketUzs)}</b></div>
+            <div className="kpi"><span>{t("Kelmagan")}</span><b className="num">{tot.booked ? pct(tot.noShow / tot.booked) : '0%'}</b></div>
+            <div className="kpi"><span>{t("Yangi mijoz")}</span><b className="num">{tot.newCustomers}</b></div>
           </div>
-          <div className="sect">Ustalar</div>
+          <div className="sect">{t("Ustalar")}</div>
           {st.data.barbers.map((r) => (
             <div className="srow" key={r.barber.id}>
               <div className="srow-top">
@@ -584,8 +585,8 @@ function StatsPane() {
               </div>
               <div className="sbar"><i style={{ width: `${(r.incomeUzs / max) * 100}%` }} /></div>
               <small className="muted">
-                {r.completed} ta tugagan, {r.booked ? pct(r.noShow / r.booked) : '0%'} kelmagan, online {pct(r.onlineShare)}, {r.newCustomers} yangi mijoz
-                {r.barber.ratingAvg != null ? `, ${Number(r.barber.ratingAvg).toFixed(1)} reyting` : ''}
+                {t('{done} ta tugagan, {noshow} kelmagan, online {online}, {fresh} yangi mijoz', { done: r.completed, noshow: r.booked ? pct(r.noShow / r.booked) : '0%', online: pct(r.onlineShare), fresh: r.newCustomers })}
+                {r.barber.ratingAvg != null ? `, ${t('{n} reyting', { n: Number(r.barber.ratingAvg).toFixed(1) })}` : ''}
               </small>
             </div>
           ))}
@@ -603,13 +604,13 @@ function TeamPane({ shop }: { shop: ShopView }) {
     mutationFn: api.shop.rotateInvite,
     onSuccess: (s) => {
       qc.setQueryData(['shop'], s);
-      toast('Yangi kod tayyor. Eski havola endi ishlamaydi.');
+      toast(t("Yangi kod tayyor. Eski havola endi ishlamaydi."));
     },
     onError: (e) => toast(errMsg(e)),
   });
   const share = () => {
     if (!code) return;
-    const text = `${shop.name} jamoasiga qo'shiling. Kod: ${code}`;
+    const text = t("{name} jamoasiga qo'shiling. Kod: {code}", { name: shop.name, code });
     const url = `https://t.me/share/url?url=${encodeURIComponent(inviteLink(code))}&text=${encodeURIComponent(text)}`;
     const w = tg();
     if (w?.openTelegramLink) w.openTelegramLink(url);
@@ -619,9 +620,9 @@ function TeamPane({ shop }: { shop: ShopView }) {
     if (!code) return;
     try {
       await navigator.clipboard.writeText(code);
-      toast('Kod nusxalandi');
+      toast(t("Kod nusxalandi"));
     } catch {
-      toast(`Kod: ${code}`);
+      toast(t('Kod: {code}', { code }));
     }
   };
   const askRemove = (id: string, name: string) =>
@@ -631,18 +632,18 @@ function TeamPane({ shop }: { shop: ShopView }) {
     <>
       {!proOn(shop) && <Paywall compact />}
       <div className="invite" aria-disabled={!proOn(shop)} style={proOn(shop) ? undefined : { opacity: 0.55 }}>
-        <small>Ustalarni taklif qilish kodi</small>
-        {code ? <b className="code">{code}</b> : <b className="code muted">yo'q</b>}
+        <small>{t("Ustalarni taklif qilish kodi")}</small>
+        {code ? <b className="code">{code}</b> : <b className="code muted">{t("yo'q")}</b>}
         <div className="invite-acts">
-          <button type="button" className="cta center" disabled={!code} onClick={share}><Icon name="share" className="sm" />Telegramda ulashish</button>
+          <button type="button" className="cta center" disabled={!code} onClick={share}><Icon name="share" className="sm" />{t('Telegramda ulashish')}</button>
           <div className="row2">
-            <button type="button" className="mini" disabled={!code} onClick={copy}>Nusxa olish</button>
-            <button type="button" className="mini" disabled={rotate.isPending} onClick={() => rotate.mutate()}>{code ? 'Yangi kod' : 'Kod yaratish'}</button>
+            <button type="button" className="mini" disabled={!code} onClick={copy}>{t("Nusxa olish")}</button>
+            <button type="button" className="mini" disabled={rotate.isPending} onClick={() => rotate.mutate()}>{code ? t("Yangi kod") : t("Kod yaratish")}</button>
           </div>
         </div>
       </div>
-      <p className="note"><Icon name="bell" className="sm" /><span>Usta havolani ochsa yoki kodni kiritsa, jamoaga qo'shiladi. Kodni almashtirsangiz, eski havola ishlamay qoladi.</span></p>
-      <div className="sect">Jamoa</div>
+      <p className="note"><Icon name="bell" className="sm" /><span>{t("Usta havolani ochsa yoki kodni kiritsa, jamoaga qo'shiladi. Kodni almashtirsangiz, eski havola ishlamay qoladi.")}</span></p>
+      <div className="sect">{t("Jamoa")}</div>
       <TeamList shop={shop} onRemove={askRemove} />
     </>
   );
@@ -658,17 +659,17 @@ function RemoveSheet({ id, name, close }: { id: string; name: string; close: () 
       qc.invalidateQueries({ queryKey: ['shopDay'] });
       qc.invalidateQueries({ queryKey: ['shopStats'] });
       close();
-      toast(`${name} jamoadan chiqarildi`);
+      toast(t('{name} jamoadan chiqarildi', { name }));
     },
   });
   return (
     <>
-      <h2>{name}ni jamoadan chiqarasizmi?</h2>
-      <p className="muted" style={{ marginBottom: 12 }}>Uning profili, mijozlari va navbatlari o'zida qoladi. Siz endi uning rejasi va tushumini ko'rmaysiz.</p>
+      <h2>{t('{name}ni jamoadan chiqarasizmi?', { name })}</h2>
+      <p className="muted" style={{ marginBottom: 12 }}>{t("Uning profili, mijozlari va navbatlari o'zida qoladi. Siz endi uning rejasi va tushumini ko'rmaysiz.")}</p>
       {m.error && <p className="err" role="alert">{errMsg(m.error)}</p>}
       <div className="stack">
-        <button type="button" className="cta danger center" disabled={m.isPending} onClick={() => m.mutate()}>Chiqarish</button>
-        <button type="button" className="cta ghost center" onClick={close}>Bekor qilish</button>
+        <button type="button" className="cta danger center" disabled={m.isPending} onClick={() => m.mutate()}>{t("Chiqarish")}</button>
+        <button type="button" className="cta ghost center" onClick={close}>{t("Bekor qilish")}</button>
       </div>
     </>
   );

@@ -1,3 +1,4 @@
+import { getLang, t, tk } from './i18n';
 /** Barbers work in Asia/Tashkent (UTC+5, no DST), the same fixed offset the API uses. */
 export const TZ_OFFSET_MIN = 300;
 const MS = 60_000;
@@ -29,18 +30,29 @@ const utcDay = (k: string) => {
 /** ISO weekday, 1 = Monday ... 7 = Sunday (matches the API). */
 export const isoWeekday = (k: string) => utcDay(k) || 7;
 
-export const DOW = ['Yak', 'Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha'];
-export const DOWF = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
-export const MON = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
-export const dowShort = (k: string) => DOW[utcDay(k)];
-export const dowFull = (k: string) => DOWF[utcDay(k)];
+// Uzbek names are the translation keys; read them through the functions so the current language applies.
+const DOW = [tk('Yak'), tk('Du'), tk('Se'), tk('Chor'), tk('Pay'), tk('Ju'), tk('Sha')];
+const DOWF = [tk('Yakshanba'), tk('Dushanba'), tk('Seshanba'), tk('Chorshanba'), tk('Payshanba'), tk('Juma'), tk('Shanba')];
+const MON = [tk('yanvar'), tk('fevral'), tk('mart'), tk('aprel'), tk('may'), tk('iyun'), tk('iyul'), tk('avgust'), tk('sentabr'), tk('oktabr'), tk('noyabr'), tk('dekabr')];
+/** Full weekday name by JS index (0 = Sunday). */
+export const weekdayName = (i: number) => t(DOWF[((i % 7) + 7) % 7]);
+export const dowShort = (k: string) => t(DOW[utcDay(k)]);
+export const dowFull = (k: string) => weekdayName(utcDay(k));
 export const dayNum = (k: string) => Number(k.slice(8, 10));
-export const dayShort = (k: string) => `${dayNum(k)}-${MON[Number(k.slice(5, 7)) - 1]}`;
+const monthName = (k: string) => t(MON[Number(k.slice(5, 7)) - 1]);
+/** "5-dekabr" / "5 декабря" / "Dec 5". */
+export const dayShort = (k: string) => {
+  const l = getLang();
+  if (l === 'en') return `${monthName(k)} ${dayNum(k)}`;
+  if (l === 'ru') return `${dayNum(k)} ${monthName(k)}`;
+  return `${dayNum(k)}-${monthName(k)}`;
+};
 export const dayName = (k: string, today: string) =>
-  k === today ? 'Bugun' : k === addDays(today, 1) ? 'Ertaga' : dowFull(k);
+  k === today ? t('Bugun') : k === addDays(today, 1) ? t('Ertaga') : dowFull(k);
 
-export const money = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + " so'm";
-export const durLabel = (m: number) => (m < 60 ? `${m} daq` : `${Math.floor(m / 60)} s${m % 60 ? ` ${m % 60} daq` : ''}`);
+export const money = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' ' + t("so'm");
+export const durLabel = (m: number) =>
+  m < 60 ? t('{n} daq', { n: m }) : m % 60 ? t('{h} s {m} daq', { h: Math.floor(m / 60), m: m % 60 }) : t('{h} s', { h: Math.floor(m / 60) });
 export const initials = (n: string) =>
   n
     .trim()
@@ -98,7 +110,7 @@ export const formatPhone = (p: string | null | undefined) => {
 /** For tight number cells (so'm): 85 000 → "85 000", 550 000 → "550 ming", 1 315 000 → "1,3 mln". */
 export const moneyShort = (n: number) =>
   n >= 1_000_000
-    ? `${(Math.round(n / 100_000) / 10).toString().replace('.', ',')} mln`
+    ? t('{n} mln', { n: (Math.round(n / 100_000) / 10).toString().replace('.', getLang() === 'en' ? '.' : ',') })
     : n >= 100_000
-      ? `${Math.round(n / 1000)} ming`
+      ? t('{n} ming', { n: Math.round(n / 1000) })
       : String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');

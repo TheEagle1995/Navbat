@@ -174,3 +174,16 @@ Ikkala provayder ulangan bo'lsa, ilova to'lov usulini tanlatadi. Qaytish manzili
 
 APK API'ga `https://localhost` manbasidan murojaat qiladi: `CORS_ORIGINS` ga uni va Mini App domenini qo'shing
 (masalan `CORS_ORIGINS=https://localhost,https://app.navbat.uz`). Haqiqiy server bilan APK: repo Variables'da `API_URL`, keyin Actions → `api` rejim.
+
+## Tillar (i18n)
+
+Ilova to'rt tilda: o'zbekcha (lotin), ўзбекча (кирилл), русский, English.
+
+- **Kalit — o'zbekcha matnning o'zi** (gettext uslubi): `t("Navbatni saqlash")`. Tarjima topilmasa o'zbekcha matn chiqadi, hech qachon xom kalit emas.
+- **Kirill avtomatik**: `translit.ts` rasmiy moslik bo'yicha (o' → ў, g' → ғ, sh → ш, ye/yo/yu/ya, so'z boshidagi e → э, tutuq belgisi → ъ). Brendlar (Telegram, Payme, Click, Pro) va qisqartmalar (SMS) lotinda qoladi.
+- **Rus va ingliz**: `web/src/locales/ru.ts`, `en.ts`. Ko'plik shakllari massiv: ru `[one, few, many]`, en `[one, other]`, `Intl.PluralRules` tanlaydi. Tor joylar uchun kontekstli variant: `tc('qisqa', 'Bugun')` → «Сег.».
+- **Til tanlash**: birinchi ekranda va Profil/Sozlamalarda. Standart — telefon tili. Tanlov telefonda saqlanadi; o'zgarganda ekranlar qayta chiziladi, ochiq bo'lim joyida qoladi.
+- **Server**: ilova `PATCH /me { locale }` yuboradi; Telegram eslatmalari, SMS (kirish kodi ham — `Accept-Language` bo'yicha) va bot javoblari foydalanuvchi tilida (`src/i18n`). API xato matnlari o'zbekcha qaytadi, ilova ularni o'zi tarjima qiladi (dinamik xatolar `ERROR_PATTERNS` orqali).
+- **Tekshiruv**: `npm run i18n:check` (build'ning bir qismi) har bir `t()`/`tk()` kaliti, demo va API xato xabarlari uchun ru/en tarjima borligini va `{placeholder}`lar mosligini tekshiradi; yetishmasa build to'xtaydi. Server tomonida `src/i18n/i18n.spec.ts`.
+
+Yangi matn qo'shish: kodda `t("...")` yozing, `ru.ts` va `en.ts` ga qator qo'shing; `npm run i18n:check` qolganini ko'rsatadi.

@@ -35,6 +35,8 @@ export class JoinWaitlistDto {
 export interface WaitlistMatch {
   entryId: string;
   telegramId: bigint;
+  /** The client's app language, for the message text. */
+  locale: string;
   barberId: string;
   barberName: string;
   serviceId: string;
@@ -153,7 +155,7 @@ export class WaitlistService {
         OR: [{ notifiedAt: null }, { notifiedAt: { lt: new Date(now.getTime() - NOTIFY_COOLDOWN_MS) } }],
         user: { telegramId: { not: null } },
       },
-      include: { user: { select: { telegramId: true } }, barber: { select: { displayName: true } }, service: true },
+      include: { user: { select: { telegramId: true, locale: true } }, barber: { select: { displayName: true } }, service: true },
       orderBy: { createdAt: 'asc' },
     });
     const slotsByService = new Map<string, number[]>();
@@ -174,6 +176,7 @@ export class WaitlistService {
       out.push({
         entryId: e.id,
         telegramId: e.user.telegramId,
+        locale: e.user.locale ?? 'uz',
         barberId,
         barberName: e.barber.displayName,
         serviceId: e.serviceId,

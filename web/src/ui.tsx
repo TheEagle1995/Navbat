@@ -1,5 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, dayNum, dowShort } from './lib';
+import { t, tc } from './i18n';
 
 const ICONS: Record<string, string> = {
   calendar: '<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/>',
@@ -17,6 +18,7 @@ const ICONS: Record<string, string> = {
   store: '<path d="M4 9.5 5.5 4h13L20 9.5"/><path d="M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0"/><path d="M5.5 12v8h13v-8M10 20v-4.5h4V20"/>',
   share: '<path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/>',
   user: '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.9-3.9 3.8-6 7.5-6s6.6 2.1 7.5 6"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5S9.7 5.9 12 3.5z"/>',
   star: '<path d="m12 3.5 2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.8l6-.8z"/>',
 };
 
@@ -104,7 +106,7 @@ export function DayStrip({
   disableOff?: boolean;
 }) {
   return (
-    <div className="days" role="group" aria-label="Kun tanlash">
+    <div className="days" role="group" aria-label={t("Kun tanlash")}>
       {Array.from({ length: 7 }, (_, i) => {
         const k = addDays(today, i);
         const off = isOff?.(k) ?? false;
@@ -117,12 +119,12 @@ export function DayStrip({
             aria-pressed={k === selected}
             disabled={off && disableOff}
             onClick={() => onSelect(k)}
-            aria-label={`${i === 0 ? 'Bugun' : dowShort(k)}, ${dayNum(k)}`}
+            aria-label={`${i === 0 ? t('Bugun') : dowShort(k)}, ${dayNum(k)}`}
           >
-            <span>{i === 0 ? 'Bugun' : dowShort(k)}</span>
+            <span>{i === 0 ? tc('qisqa', 'Bugun') : dowShort(k)}</span>
             <b>{dayNum(k)}</b>
             {cnt > 0 && !off && <i className="dot" />}
-            {off && <em>dam</em>}
+            {off && <em>{t('dam')}</em>}
           </button>
         );
       })}
@@ -165,15 +167,15 @@ export function Avatar({ name, large = false }: { name: string; large?: boolean 
 }
 
 export function QueryError({ error, retry }: { error: unknown; retry?: () => void }) {
-  const msg = error instanceof Error ? error.message : 'Xatolik yuz berdi';
+  const msg = error instanceof Error ? error.message : t('Xatolik yuz berdi');
   return (
-    <Empty title="Yuklab bo'lmadi">
+    <Empty title={t("Yuklab bo'lmadi")}>
       {msg}
       {retry && (
         <>
           <br />
           <button type="button" className="mini" onClick={retry}>
-            Qayta urinish
+            {t("Qayta urinish")}
           </button>
         </>
       )}

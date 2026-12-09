@@ -9,6 +9,7 @@ import { SmsService } from './sms.service';
 import { ConfigService } from '@nestjs/config';
 import { WaitlistService } from '../waitlist/waitlist.module';
 import { waitlistMessage } from './messages';
+import { normLocale, tr } from '../i18n/i18n';
 
 /** Runs only in the worker process (src/worker.ts). */
 @Processor(NOTIFICATIONS_QUEUE, { concurrency: 5 })
@@ -51,9 +52,9 @@ export class NotificationsProcessor extends WorkerHost {
           url.searchParams.set('barber', m.barberId);
           url.searchParams.set('date', m.dateKey);
           url.searchParams.set('service', m.serviceId);
-          extra = { reply_markup: { inline_keyboard: [[{ text: 'Navbat olish', web_app: { url: url.toString() } }]] } };
+          extra = { reply_markup: { inline_keyboard: [[{ text: tr(normLocale(m.locale), 'Navbat olish'), web_app: { url: url.toString() } }]] } };
         }
-        await this.telegram.sendMessage(m.telegramId, waitlistMessage(m), extra);
+        await this.telegram.sendMessage(m.telegramId, waitlistMessage(m, normLocale(m.locale)), extra);
         await this.waitlist.markNotified(m.entryId);
       } catch (e) {
         this.log.warn(`waitlist notify ${m.entryId} failed: ${(e as Error).message}`);
@@ -84,7 +85,7 @@ export class NotificationsProcessor extends WorkerHost {
       barberName: b.barber.displayName,
       shop: b.barber.shop?.name,
       serviceName: b.service.name,
-    });
+    }, normLocale(n.customer.user?.locale));
     try {
       if (n.channel === 'TELEGRAM') {
         const chatId = n.customer.user?.telegramId;

@@ -538,7 +538,7 @@ function route(d: Db, method: string, path: string, q: URLSearchParams, body: Bo
   /* ----- barber side ----- */
   if (path.startsWith('/me/barber')) return barberRoute(d, u, method, path, q, body);
 
-  return fail(404, 'Demo: bu manzil yoq');
+  return fail(404, "Demo: bu manzil yo'q");
 }
 
 function waitView(d: Db, w: Wait) {
@@ -645,7 +645,7 @@ function barberRoute(d: Db, u: User, method: string, path: string, q: URLSearchP
       .map((x) => ({ id: x.id, startsAt: x.startsAt, service: d.services.find((s) => s.id === x.serviceId)!.name, serviceId: x.serviceId }));
     return { ...customerRow(d, c), history };
   }
-  return fail(404, 'Demo: bu manzil yoq');
+  return fail(404, "Demo: bu manzil yo'q");
 }
 
 function shopRoute(d: Db, u: User, method: string, path: string, q: URLSearchParams, body: Body): unknown {
@@ -755,7 +755,7 @@ function shopRoute(d: Db, u: User, method: string, path: string, q: URLSearchPar
     const sum = (k: 'completed' | 'incomeUzs' | 'noShow' | 'cancelled' | 'booked' | 'newCustomers') => rows.reduce((s, r) => s + r[k], 0);
     return { from, to, totals: { completed: sum('completed'), incomeUzs: sum('incomeUzs'), noShow: sum('noShow'), cancelled: sum('cancelled'), booked: sum('booked'), newCustomers: sum('newCustomers'), avgTicketUzs: sum('completed') ? Math.round(sum('incomeUzs') / sum('completed')) : 0 }, barbers: rows.sort((a, b) => b.incomeUzs - a.incomeUzs) };
   }
-  return fail(404, 'Demo: bu manzil yoq');
+  return fail(404, "Demo: bu manzil yo'q");
 }
 
 /** Same contract as fetch-based req(): resolves with JSON or throws { status, body }. */

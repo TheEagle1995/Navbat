@@ -7,6 +7,7 @@ import { BarberList, BarberProfile, MyBookings, RegisterBarberSheet } from './cl
 import { ShopTab } from './shop';
 import { Customers, Plan, Settings } from './barber';
 import { Icon, QueryError, Skeletons, UiProvider, useUi } from './ui';
+import { t } from './i18n';
 
 type Mode = 'client' | 'barber';
 type ClientTab = 'find' | 'mine' | 'profile';
@@ -42,15 +43,22 @@ function readDeepLink() {
   };
 }
 
+/** Where the user was, so a language switch (which remounts the screens) keeps the same tab. */
+const kept: { userId?: string; mode?: Mode; cTab?: ClientTab; bTab?: BarberTab } = {};
+
 function Shell() {
   const { user } = useAuth();
+  const back = kept.userId === user.id ? kept : null;
   const isBarber = user.role === 'BARBER';
   const { openSheet } = useUi();
-  const [link] = useState(readDeepLink);
+  const [link] = useState(() => (back ? null : readDeepLink()));
   const [joinCode, setJoinCode] = useState<string | undefined>(link?.join);
-  const [mode, setMode] = useState<Mode>(isBarber && !link?.barber ? 'barber' : 'client');
-  const [cTab, setCTab] = useState<ClientTab>('find');
-  const [bTab, setBTab] = useState<BarberTab>(joinCode ? 'team' : 'plan');
+  const [mode, setMode] = useState<Mode>(back?.mode ?? (isBarber && !link?.barber ? 'barber' : 'client'));
+  const [cTab, setCTab] = useState<ClientTab>(back?.cTab ?? 'find');
+  const [bTab, setBTab] = useState<BarberTab>(back?.bTab ?? (joinCode ? 'team' : 'plan'));
+  useEffect(() => {
+    Object.assign(kept, { userId: user.id, mode, cTab, bTab });
+  }, [user.id, mode, cTab, bTab]);
   const [openId, setOpenId] = useState<string | null>(link?.barber ?? null);
   const joinHandled = useCallback(() => setJoinCode(undefined), []);
 
@@ -62,7 +70,7 @@ function Shell() {
   // An invite link opened by someone who is not a barber yet: create the profile first, then join.
   useEffect(() => {
     if (joinCode && !isBarber) {
-      openSheet((close) => <RegisterBarberSheet close={close} hint="Sizni sartaroshxona jamoasiga taklif qilishdi. Avval sartarosh profilingizni yarating." />);
+      openSheet((close) => <RegisterBarberSheet close={close} hint={t("Sizni sartaroshxona jamoasiga taklif qilishdi. Avval sartarosh profilingizni yarating.")} />);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -72,8 +80,8 @@ function Shell() {
   const asClient = mode === 'client';
 
   const tabs: { id: string; label: string; icon: 'calendar' | 'users' | 'sliders' | 'search' | 'ticket' | 'store' | 'user' }[] = asClient
-    ? [{ id: 'find', label: 'Sartaroshlar', icon: 'search' }, { id: 'mine', label: 'Navbatlarim', icon: 'ticket' }, { id: 'profile', label: 'Profil', icon: 'user' }]
-    : [{ id: 'plan', label: 'Reja', icon: 'calendar' }, { id: 'customers', label: 'Mijozlar', icon: 'users' }, { id: 'team', label: 'Jamoa', icon: 'store' }, { id: 'settings', label: 'Sozlamalar', icon: 'sliders' }];
+    ? [{ id: 'find', label: t("Sartaroshlar"), icon: 'search' }, { id: 'mine', label: t("Navbatlarim"), icon: 'ticket' }, { id: 'profile', label: t("Profil"), icon: 'user' }]
+    : [{ id: 'plan', label: t("Reja"), icon: 'calendar' }, { id: 'customers', label: t("Mijozlar"), icon: 'users' }, { id: 'team', label: t("Jamoa"), icon: 'store' }, { id: 'settings', label: t("Sozlamalar"), icon: 'sliders' }];
   const current = asClient ? cTab : bTab;
   const select = (id: string) => {
     if (asClient) { setOpenId(null); setMove(undefined); setCTab(id as ClientTab); }
@@ -85,9 +93,9 @@ function Shell() {
       <header className="top">
         <div className="logo"><i aria-hidden="true" />Navbat</div>
         {isBarber && (
-          <div className="seg" role="group" aria-label="Rejim">
-            <button type="button" aria-pressed={mode === 'barber'} onClick={() => setMode('barber')}>Sartarosh</button>
-            <button type="button" aria-pressed={mode === 'client'} onClick={() => setMode('client')}>Mijoz</button>
+          <div className="seg" role="group" aria-label={t("Rejim")}>
+            <button type="button" aria-pressed={mode === 'barber'} onClick={() => setMode('barber')}>{t("Sartarosh")}</button>
+            <button type="button" aria-pressed={mode === 'client'} onClick={() => setMode('client')}>{t("Mijoz")}</button>
           </div>
         )}
       </header>
@@ -108,7 +116,7 @@ function Shell() {
           <BarberApp tab={bTab} joinCode={joinCode} onJoinHandled={joinHandled} />
         )}
       </main>
-      <nav id="tabs" aria-label="Asosiy menyu">
+      <nav id="tabs" aria-label={t("Asosiy menyu")}>
         {tabs.map((t) => (
           <button key={t.id} type="button" aria-current={current === t.id ? 'page' : undefined} onClick={() => select(t.id)}>
             <Icon name={t.icon} />{t.label}

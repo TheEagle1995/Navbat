@@ -8,7 +8,7 @@ import {
   dayName,
   dayShort,
   digits,
-  DOWF,
+  weekdayName,
   durLabel,
   freeRanges,
   hm,
@@ -26,25 +26,26 @@ import {
 import { AccountCard } from './account';
 import { haptic } from './telegram';
 import { DayStrip, Empty, Icon, QueryError, Skeletons, useUi } from './ui';
+import { t, tk } from './i18n';
 
 const PX = 1.8;
-const VIA = { call: "Qo'ng'iroq", chat: 'Yozdi', walk: 'Keldi' } as const;
+const VIA = { call: tk("Qo'ng'iroq"), chat: tk('Yozdi'), walk: tk('Keldi') } as const;
 type Via = keyof typeof VIA;
-const SOURCE_LABEL = { ONLINE: 'Online', MANUAL: "Qo'lda", WALK_IN: 'Walk-in' } as const;
+const SOURCE_LABEL = { ONLINE: tk('Online'), MANUAL: tk("Qo'lda"), WALK_IN: tk('Walk-in') } as const;
 const STATUS_LABEL: Record<BookingStatus, string> = {
-  PENDING: 'Kutilmoqda',
-  CONFIRMED: 'Kutilmoqda',
-  IN_PROGRESS: 'Jarayonda',
-  COMPLETED: 'Tugadi',
-  CANCELLED: 'Bekor',
-  NO_SHOW: 'Kelmadi',
+  PENDING: tk('Kutilmoqda'),
+  CONFIRMED: tk('Kutilmoqda'),
+  IN_PROGRESS: tk('Jarayonda'),
+  COMPLETED: tk('Tugadi'),
+  CANCELLED: tk('Bekor'),
+  NO_SHOW: tk('Kelmadi'),
 };
 
 function useNowMin() {
   const [n, setN] = useState(() => minutesOf(new Date()));
   useEffect(() => {
-    const t = window.setInterval(() => setN(minutesOf(new Date())), 30_000);
-    return () => window.clearInterval(t);
+    const timer = window.setInterval(() => setN(minutesOf(new Date())), 30_000);
+    return () => window.clearInterval(timer);
   }, []);
   return n;
 }
@@ -71,9 +72,9 @@ const clock = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}:${String(mi
 function Countdown({ min }: { min: number }) {
   const m = Math.max(0, min);
   return m < 60 ? (
-    <div className="big num">{m}<small> daq</small></div>
+    <div className="big num">{m}<small> {t('daq')}</small></div>
   ) : (
-    <div className="big num">{clock(m)}<small> soat</small></div>
+    <div className="big num">{clock(m)}<small> {t('soat')}</small></div>
   );
 }
 
@@ -125,7 +126,8 @@ export function Plan({ me, asBarberId }: { me: BarberSelf; asBarberId?: string }
     onSuccess: (_r, v) => {
       qc.invalidateQueries({ queryKey: ['plan'] });
       qc.invalidateQueries({ queryKey: ['customers'] });
-      toast({ IN_PROGRESS: 'Boshlandi', COMPLETED: 'Tugadi', NO_SHOW: 'Kelmadi deb belgilandi', CONFIRMED: 'Navbat qaytarildi', PENDING: '', CANCELLED: 'Navbat bekor qilindi' }[v.status]);
+      const done = { IN_PROGRESS: tk('Boshlandi'), COMPLETED: tk('Tugadi'), NO_SHOW: tk('Kelmadi deb belgilandi'), CONFIRMED: tk('Navbat qaytarildi'), PENDING: '', CANCELLED: tk('Navbat bekor qilindi') }[v.status];
+      if (done) toast(t(done));
     },
     onError: (e) => toast(errMsg(e)),
   });
@@ -151,13 +153,13 @@ export function Plan({ me, asBarberId }: { me: BarberSelf; asBarberId?: string }
         <p className="sub">{dayShort(date)}</p>
         <DayStrip selected={date} today={today} onSelect={setDate} isOff={(k) => !me.hours.some((h) => h.weekday === isoWeekday(k))} />
         <div className="stats">
-          <div><b className="num">{day.data?.summary.count ?? '-'}</b><span>navbat</span></div>
-          <div><b className="num">{hasHoursToday ? clock(freeMin) : '-'}</b><span>{freeMin >= 60 ? "soat bo'sh" : "daq bo'sh"}</span></div>
-          <div><b className="num">{moneyShort(day.data?.summary.incomeUzs ?? 0)}</b><span>so'm tushum</span></div>
+          <div><b className="num">{day.data?.summary.count ?? '-'}</b><span>{t('navbat')}</span></div>
+          <div><b className="num">{hasHoursToday ? clock(freeMin) : '-'}</b><span>{freeMin >= 60 ? t("soat bo'sh") : t("daq bo'sh")}</span></div>
+          <div><b className="num">{moneyShort(day.data?.summary.incomeUzs ?? 0)}</b><span>{t("so'm tushum")}</span></div>
         </div>
 
         {(day.data?.summary.waiting ?? 0) > 0 && (
-          <p className="note"><Icon name="bell" className="sm" /><span>{day.data!.summary.waiting} mijoz bu kunga kutish ro'yxatida. Navbat bekor qilinsa, ularga avtomatik xabar boradi.</span></p>
+          <p className="note"><Icon name="bell" className="sm" /><span>{t("{n} mijoz bu kunga kutish ro'yxatida. Navbat bekor qilinsa, ularga avtomatik xabar boradi.", { n: day.data!.summary.waiting ?? 0 })}</span></p>
         )}
         {(prog || next) && (
           <div className="now">
@@ -165,14 +167,14 @@ export function Plan({ me, asBarberId }: { me: BarberSelf; asBarberId?: string }
               <>
                 <div className="row">
                   <div>
-                    <small>Hozir stulda</small>
+                    <small>{t("Hozir stulda")}</small>
                     <strong>{prog.customer.name}</strong>
-                    <span style={{ color: '#C8D0E6' }}>{prog.service.name}, {hm(minutesOf(prog.endsAt))} gacha</span>
+                    <span style={{ color: '#C8D0E6' }}>{prog.service.name}, {t('{time} gacha', { time: hm(minutesOf(prog.endsAt)) })}</span>
                   </div>
                   <Countdown min={minutesOf(prog.endsAt) - now} />
                 </div>
                 <div className="btns">
-                  <button type="button" className="btn" onClick={() => setStatus.mutate({ id: prog.id, status: 'COMPLETED' })}>Tugatdim</button>
+                  <button type="button" className="btn" onClick={() => setStatus.mutate({ id: prog.id, status: 'COMPLETED' })}>{t("Tugatdim")}</button>
                 </div>
               </>
             )}
@@ -180,15 +182,15 @@ export function Plan({ me, asBarberId }: { me: BarberSelf; asBarberId?: string }
               <>
                 <div className="row">
                   <div>
-                    <small>Keyingi mijoz</small>
+                    <small>{t("Keyingi mijoz")}</small>
                     <strong>{next.customer.name}</strong>
                     <span style={{ color: '#C8D0E6' }}>{next.service.name}, {hm(minutesOf(next.startsAt))}</span>
                   </div>
                   <Countdown min={minutesOf(next.startsAt) - now} />
                 </div>
                 <div className="btns">
-                  <button type="button" className="btn" onClick={() => setStatus.mutate({ id: next.id, status: 'IN_PROGRESS' })}>Keldi, boshlayman</button>
-                  <button type="button" className="btn o" onClick={() => setStatus.mutate({ id: next.id, status: 'NO_SHOW' })}>Kelmadi</button>
+                  <button type="button" className="btn" onClick={() => setStatus.mutate({ id: next.id, status: 'IN_PROGRESS' })}>{t("Keldi, boshlayman")}</button>
+                  <button type="button" className="btn o" onClick={() => setStatus.mutate({ id: next.id, status: 'NO_SHOW' })}>{t("Kelmadi")}</button>
                 </div>
               </>
             )}
@@ -197,7 +199,7 @@ export function Plan({ me, asBarberId }: { me: BarberSelf; asBarberId?: string }
         {day.isLoading && <Skeletons n={2} />}
         {day.error && <QueryError error={day.error} retry={() => day.refetch()} />}
         {!hasHoursToday && bookings.length === 0 && day.isSuccess && (
-          <Empty title="Bu kun dam olish kuni">Ish vaqtini Sozlamalar bo'limida o'zgartirishingiz mumkin.</Empty>
+          <Empty title={t("Bu kun dam olish kuni")}>{t("Ish vaqtini Sozlamalar bo'limida o'zgartirishingiz mumkin.")}</Empty>
         )}
       </section>
 
@@ -208,18 +210,18 @@ export function Plan({ me, asBarberId }: { me: BarberSelf; asBarberId?: string }
           ))}
           {closed.map((r) => (
             <div key={`c${r.start}`} className="closed" style={{ top: (r.start - START) * PX, height: (r.end - r.start) * PX }}>
-              {!hasHoursToday ? 'Dam olish kuni' : r.start > START && r.end < END ? 'Tanaffus' : ''}
+              {!hasHoursToday ? t("Dam olish kuni") : r.start > START && r.end < END ? t("Tanaffus") : ''}
             </div>
           ))}
           {off.map((r, i) => (
-            <div key={`o${i}`} className="closed" style={{ top: (r.start - START) * PX, height: (r.end - r.start) * PX }}>{r.reason || 'Band vaqt'}</div>
+            <div key={`o${i}`} className="closed" style={{ top: (r.start - START) * PX, height: (r.end - r.start) * PX }}>{r.reason || t("Band vaqt")}</div>
           ))}
           {free.map((r) => {
             const s0 = Math.ceil(r.start / 15) * 15;
             if (r.end - r.start < 20 || r.end - s0 < 20) return null;
             return (
-              <button key={`g${r.start}`} type="button" className="gap" style={{ top: (r.start - START) * PX + 2, height: (r.end - r.start) * PX - 4 }} onClick={() => openAdd({ timeMin: s0 })} aria-label={`Bo'sh vaqt ${hm(r.start)}dan, navbat qo'shish`}>
-                <Icon name="plus" className="sm" />Bo'sh, {durLabel(r.end - r.start)}
+              <button key={`g${r.start}`} type="button" className="gap" style={{ top: (r.start - START) * PX + 2, height: (r.end - r.start) * PX - 4 }} onClick={() => openAdd({ timeMin: s0 })} aria-label={t("Bo'sh vaqt {time} dan, navbat qo'shish", { time: hm(r.start) })}>
+                <Icon name="plus" className="sm" />{t("Bo'sh")}, {durLabel(r.end - r.start)}
               </button>
             );
           })}
@@ -244,12 +246,12 @@ export function Plan({ me, asBarberId }: { me: BarberSelf; asBarberId?: string }
       {dockHost &&
         createPortal(
           <div className="fabs">
-            <div className="dock" role="group" aria-label="Navbat qo'shish">
+            <div className="dock" role="group" aria-label={t("Navbat qo'shish")}>
               <button type="button" className="fab alt" onClick={() => openSheet((close) => <WalkInSheet me={me} asBarberId={asBarberId} close={close} />)}>
-                <Icon name="walk" />Hozir keldi
+                <Icon name="walk" />{t("Hozir keldi")}
               </button>
               <button type="button" className="fab main" onClick={() => openAdd()}>
-                <Icon name="plus" />Navbat
+                <Icon name="plus" />{t("Navbat")}
               </button>
             </div>
           </div>,
@@ -282,28 +284,28 @@ function BookingSheet({ booking: b, close }: { booking: BookingView; close: () =
     <>
       <h2>{b.customer.name}</h2>
       <div className="sum">
-        <div className="r"><span>Vaqt</span><b className="num">{dayName(dateKeyOf(b.startsAt), today)}, {hm(minutesOf(b.startsAt))}–{hm(minutesOf(b.endsAt))}</b></div>
-        <div className="r"><span>Xizmat</span><b>{b.service.name}</b></div>
-        <div className="r"><span>Narx</span><b className="num">{money(b.priceUzs)}</b></div>
-        <div className="r"><span>Holat</span><b>{STATUS_LABEL[b.status]}</b></div>
-        <div className="r"><span>Qanday yozilgan</span><b>{SOURCE_LABEL[b.source]}</b></div>
-        {b.notes && <div className="r"><span>Izoh</span><b>{b.notes}</b></div>}
+        <div className="r"><span>{t("Vaqt")}</span><b className="num">{dayName(dateKeyOf(b.startsAt), today)}, {hm(minutesOf(b.startsAt))}–{hm(minutesOf(b.endsAt))}</b></div>
+        <div className="r"><span>{t("Xizmat")}</span><b>{b.service.name}</b></div>
+        <div className="r"><span>{t("Narx")}</span><b className="num">{money(b.priceUzs)}</b></div>
+        <div className="r"><span>{t("Holat")}</span><b>{t(STATUS_LABEL[b.status])}</b></div>
+        <div className="r"><span>{t("Qanday yozilgan")}</span><b>{t(SOURCE_LABEL[b.source])}</b></div>
+        {b.notes && <div className="r"><span>{t("Izoh")}</span><b>{b.notes}</b></div>}
       </div>
       <div className="stack">
         {b.customer.phone && (
           <a className="cta ghost center" style={{ textDecoration: 'none' }} href={`tel:${b.customer.phone}`}>
-            <Icon name="phone" className="sm" />Qo'ng'iroq qilish
+            <Icon name="phone" className="sm" />{t("Qo'ng'iroq qilish")}
           </a>
         )}
         {(b.status === 'CONFIRMED' || b.status === 'PENDING') && (
           <>
-            <button type="button" className="cta center" disabled={m.isPending} onClick={() => m.mutate('IN_PROGRESS')}>Boshlash</button>
-            {act('Kelmadi', 'NO_SHOW')}
-            {act('Navbatni bekor qilish', 'CANCELLED', 'danger')}
+            <button type="button" className="cta center" disabled={m.isPending} onClick={() => m.mutate('IN_PROGRESS')}>{t("Boshlash")}</button>
+            {act(t('Kelmadi'), 'NO_SHOW')}
+            {act(t('Navbatni bekor qilish'), 'CANCELLED', 'danger')}
           </>
         )}
-        {b.status === 'IN_PROGRESS' && <button type="button" className="cta center" disabled={m.isPending} onClick={() => m.mutate('COMPLETED')}>Tugatdim</button>}
-        {b.status === 'NO_SHOW' && act('Navbatni qaytarish', 'CONFIRMED')}
+        {b.status === 'IN_PROGRESS' && <button type="button" className="cta center" disabled={m.isPending} onClick={() => m.mutate('COMPLETED')}>{t("Tugatdim")}</button>}
+        {b.status === 'NO_SHOW' && act(t('Navbatni qaytarish'), 'CONFIRMED')}
       </div>
     </>
   );
@@ -314,7 +316,7 @@ function ServiceChips({ me, value, onChange }: { me: BarberSelf; value: string; 
     <div className="chips">
       {me.services.map((s) => (
         <button key={s.id} type="button" className="chip" aria-pressed={s.id === value} onClick={() => onChange(s.id)}>
-          {s.name} <small className="num">{s.durationMin} daq</small>
+          {s.name} <small className="num">{t('{n} daq', { n: s.durationMin })}</small>
         </button>
       ))}
     </div>
@@ -372,7 +374,7 @@ function AddSheet({
       qc.invalidateQueries({ queryKey: ['customers'] });
       qc.invalidateQueries({ queryKey: ['slots'] });
       close();
-      toast(`${hm(minutesOf(b.startsAt))} ga qo'shildi: ${b.customer.name}`);
+      toast(t("{time} ga qo'shildi: {name}", { time: hm(minutesOf(b.startsAt)), name: b.customer.name }));
     },
     onError: (e) => {
       haptic('error');
@@ -384,54 +386,54 @@ function AddSheet({
   const submit = () => {
     setErr('');
     setSuggest(null);
-    if (phone.trim() && !validPhone(phone)) return setErr("Telefon raqami noto'g'ri. 9 ta raqam kerak, masalan +998 90 123 45 67.");
-    if (time == null) return setErr('Vaqtni tanlang yoki boshqa vaqt kiriting.');
+    if (phone.trim() && !validPhone(phone)) return setErr(t("Telefon raqami noto'g'ri. 9 ta raqam kerak, masalan +998 90 123 45 67."));
+    if (time == null) return setErr(t("Vaqtni tanlang yoki boshqa vaqt kiriting."));
     save.mutate();
   };
 
   return (
     <>
-      <h2>Yangi navbat</h2>
+      <h2>{t("Yangi navbat")}</h2>
       <label className="fld">
-        <span>Telefon (ixtiyoriy)</span>
+        <span>{t("Telefon (ixtiyoriy)")}</span>
         <input type="tel" inputMode="tel" autoComplete="off" placeholder="+998 90 123 45 67" value={phone} onChange={(e) => setPhone(e.target.value)} />
       </label>
       {match && (
         <div className="hint">
-          <span><strong>{match.name}</strong>, {match.visitsCount} tashrif{match.preferredStyle ? `. ${match.preferredStyle}` : ''}{match.noShowCount > 0 ? `. ${match.noShowCount} marta kelmagan` : ''}</span>
+          <span><strong>{match.name}</strong>, {t('{n} tashrif', { n: match.visitsCount })}{match.preferredStyle ? `. ${match.preferredStyle}` : ''}{match.noShowCount > 0 ? `. ${t('{n} marta kelmagan', { n: match.noShowCount })}` : ''}</span>
           {lastSvc && me.services.some((s) => s.id === lastSvc.serviceId) && (
-            <button type="button" className="mini" onClick={() => setSvcId(lastSvc.serviceId)}>Avvalgidek: {lastSvc.service}</button>
+            <button type="button" className="mini" onClick={() => setSvcId(lastSvc.serviceId)}>{t('Avvalgidek')}: {lastSvc.service}</button>
           )}
         </div>
       )}
       <label className="fld">
-        <span>Ism (ixtiyoriy)</span>
-        <input autoComplete="off" placeholder="Mijoz ismi" value={name} onChange={(e) => setName(e.target.value)} />
+        <span>{t("Ism (ixtiyoriy)")}</span>
+        <input autoComplete="off" placeholder={t("Mijoz ismi")} value={name} onChange={(e) => setName(e.target.value)} />
       </label>
-      {!phone.trim() && <p className="muted" style={{ margin: '-4px 0 12px', fontSize: 14 }}>Telefonsiz navbatga eslatma bormaydi va u mijoz kartasiga bog'lanmaydi.</p>}
-      <fieldset><legend>Xizmat</legend><ServiceChips me={me} value={svcId} onChange={(id) => { setSvcId(id); setTime(null); }} /></fieldset>
+      {!phone.trim() && <p className="muted" style={{ margin: '-4px 0 12px', fontSize: 14 }}>{t("Telefonsiz navbatga eslatma bormaydi va u mijoz kartasiga bog'lanmaydi.")}</p>}
+      <fieldset><legend>{t("Xizmat")}</legend><ServiceChips me={me} value={svcId} onChange={(id) => { setSvcId(id); setTime(null); }} /></fieldset>
       <fieldset>
-        <legend>Kun</legend>
+        <legend>{t("Kun")}</legend>
         <DayStrip selected={date} today={today} onSelect={(k) => { setDate(k); setTime(null); }} isOff={(k) => !me.hours.some((h) => h.weekday === isoWeekday(k))} disableOff />
       </fieldset>
       <fieldset>
-        <legend>Vaqt</legend>
+        <legend>{t("Vaqt")}</legend>
         <div className="times">
           {slots.data?.slots.map((s) => (
             <button key={s.startMin} type="button" className="chip num" aria-pressed={time === s.startMin} onClick={() => setTime(s.startMin)}>{hm(s.startMin)}</button>
           ))}
-          {slots.data && slots.data.slots.length === 0 && <div className="muted" style={{ gridColumn: '1/-1' }}>Bu kunda bo'sh vaqt yo'q. Boshqa kun yoki vaqt tanlang.</div>}
+          {slots.data && slots.data.slots.length === 0 && <div className="muted" style={{ gridColumn: '1/-1' }}>{t("Bu kunda bo'sh vaqt yo'q. Boshqa kun yoki vaqt tanlang.")}</div>}
         </div>
         <label className="inl">
-          Boshqa vaqt
+          {t('Boshqa vaqt')}
           <input type="time" step={300} value={time != null ? hm(time) : ''} onChange={(e) => e.target.value && setTime(parseHM(e.target.value))} />
         </label>
       </fieldset>
       <fieldset>
-        <legend>Qanday bog'landi</legend>
+        <legend>{t("Qanday bog'landi")}</legend>
         <div className="seg3">
           {(Object.keys(VIA) as Via[]).map((k) => (
-            <button key={k} type="button" className="chip" aria-pressed={via === k} onClick={() => setVia(k)}>{VIA[k]}</button>
+            <button key={k} type="button" className="chip" aria-pressed={via === k} onClick={() => setVia(k)}>{t(VIA[k])}</button>
           ))}
         </div>
       </fieldset>
@@ -440,15 +442,15 @@ function AddSheet({
           {err}
           {suggest && (
             <>
-              {' '}Eng yaqin bo'sh vaqt:{' '}
+              {' '}{t("Eng yaqin bo'sh vaqt")}:{' '}
               <button type="button" className="mini" onClick={() => { setDate(dateKeyOf(suggest)); setTime(minutesOf(suggest)); setErr(''); setSuggest(null); }}>
-                {hm(minutesOf(suggest))} ni tanlash
+                {t('{time} ni tanlash', { time: hm(minutesOf(suggest)) })}
               </button>
             </>
           )}
         </p>
       )}
-      <button type="button" className="cta center" disabled={save.isPending} onClick={submit}>Navbatni saqlash</button>
+      <button type="button" className="cta center" disabled={save.isPending} onClick={submit}>{t("Navbatni saqlash")}</button>
     </>
   );
 }
@@ -466,18 +468,18 @@ function WalkInSheet({ me, asBarberId, close }: { me: BarberSelf; asBarberId?: s
       qc.invalidateQueries({ queryKey: ['plan'] });
       qc.invalidateQueries({ queryKey: ['customers'] });
       close();
-      toast(`Navbatga qo'yildi: ${hm(minutesOf(b.startsAt))}`);
+      toast(t("Navbatga qo'yildi: {time}", { time: hm(minutesOf(b.startsAt)) }));
     },
   });
   return (
     <>
-      <h2>Hozir keldi</h2>
-      <p className="muted" style={{ marginBottom: 12 }}>Mijoz eng yaqin bo'sh vaqtga qo'yiladi.</p>
-      <label className="fld"><span>Telefon (ixtiyoriy)</span><input type="tel" inputMode="tel" placeholder="+998 90 123 45 67" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
-      <label className="fld"><span>Ism (ixtiyoriy)</span><input placeholder="Mijoz ismi" value={name} onChange={(e) => setName(e.target.value)} /></label>
-      <fieldset><legend>Xizmat</legend><ServiceChips me={me} value={svcId} onChange={setSvcId} /></fieldset>
+      <h2>{t("Hozir keldi")}</h2>
+      <p className="muted" style={{ marginBottom: 12 }}>{t("Mijoz eng yaqin bo'sh vaqtga qo'yiladi.")}</p>
+      <label className="fld"><span>{t("Telefon (ixtiyoriy)")}</span><input type="tel" inputMode="tel" placeholder="+998 90 123 45 67" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
+      <label className="fld"><span>{t("Ism (ixtiyoriy)")}</span><input placeholder={t("Mijoz ismi")} value={name} onChange={(e) => setName(e.target.value)} /></label>
+      <fieldset><legend>{t("Xizmat")}</legend><ServiceChips me={me} value={svcId} onChange={setSvcId} /></fieldset>
       {m.error && <p className="err" role="alert">{errMsg(m.error)}</p>}
-      <button type="button" className="cta center" disabled={m.isPending || !svcId} onClick={() => m.mutate()}>Navbatga qo'yish</button>
+      <button type="button" className="cta center" disabled={m.isPending || !svcId} onClick={() => m.mutate()}>{t("Navbatga qo'yish")}</button>
     </>
   );
 }
@@ -489,30 +491,30 @@ export function Customers({ me }: { me: BarberSelf }) {
   const dq = useDeferredValue(q);
   const list = useQuery({ queryKey: ['customers', dq], queryFn: () => api.barber.customers(dq.trim() || undefined) });
   const ago = (iso: string | null) => {
-    if (!iso) return 'hali kelmagan';
+    if (!iso) return t('hali kelmagan');
     const n = Math.round((new Date(dateKeyOf(new Date())).getTime() - new Date(dateKeyOf(iso)).getTime()) / 864e5);
-    return n <= 0 ? 'bugun' : n === 1 ? 'kecha' : `${n} kun oldin`;
+    return n <= 0 ? t('bugun') : n === 1 ? t('kecha') : t('{n} kun oldin', { n });
   };
   return (
     <section className="pad">
-      <h1 className="display">Mijozlar</h1>
-      <p className="sub">Sizning mijozlar bazangiz</p>
+      <h1 className="display">{t("Mijozlar")}</h1>
+      <p className="sub">{t("Sizning mijozlar bazangiz")}</p>
       <label className="search">
         <Icon name="search" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ism yoki telefon" inputMode="search" aria-label="Mijoz qidirish" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Ism yoki telefon")} inputMode="search" aria-label={t("Mijoz qidirish")} />
       </label>
       {list.isLoading && <Skeletons />}
       {list.error && <QueryError error={list.error} retry={() => list.refetch()} />}
-      {list.data?.length === 0 && <Empty title="Mijoz topilmadi">Yangi mijozni navbat qo'shganda kiritasiz.</Empty>}
+      {list.data?.length === 0 && <Empty title={t("Mijoz topilmadi")}>{t("Yangi mijozni navbat qo'shganda kiritasiz.")}</Empty>}
       {list.data?.map((c) => (
         <button key={c.id} type="button" className="row-c" onClick={() => openSheet((close) => <CustomerSheet me={me} id={c.id} close={close} />)}>
           <span className="av">{c.name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span>
           <span className="grow">
             <strong>{c.name}</strong>
-            <small className="num">{c.phone ? formatPhone(c.phone) : 'telefonsiz'}</small>
-            <small>{c.visitsCount} tashrif, oxirgisi {ago(c.lastVisitAt)}{c.noShowCount > 0 ? `, ${c.noShowCount} marta kelmagan` : ''}</small>
+            <small className="num">{c.phone ? formatPhone(c.phone) : t('telefonsiz')}</small>
+            <small>{t('{n} tashrif', { n: c.visitsCount })}, {t('oxirgisi')} {ago(c.lastVisitAt)}{c.noShowCount > 0 ? `, ${t('{n} marta kelmagan', { n: c.noShowCount })}` : ''}</small>
           </span>
-          {c.reminderChannel && <span className={`tag ${c.reminderChannel === 'SMS' ? 'sms' : ''}`}>{c.reminderChannel === 'SMS' ? 'SMS' : 'Telegram'}</span>}
+          {c.reminderChannel && <span className={`tag ${c.reminderChannel === 'SMS' ? 'sms' : ''}`}>{c.reminderChannel === 'SMS' ? 'SMS' : t("Telegram")}</span>}
         </button>
       ))}
     </section>
@@ -531,7 +533,7 @@ function CustomerSheet({ me, id, close }: { me: BarberSelf; id: string; close: (
       qc.invalidateQueries({ queryKey: ['customers'] });
       qc.invalidateQueries({ queryKey: ['customer', id] });
       close();
-      toast('Mijoz kartasi saqlandi');
+      toast(t("Mijoz kartasi saqlandi"));
     },
     onError: (e) => toast(errMsg(e)),
   });
@@ -542,23 +544,23 @@ function CustomerSheet({ me, id, close }: { me: BarberSelf; id: string; close: (
     <>
       <h2>{c.name}</h2>
       <div className="sum">
-        <div className="r"><span>Telefon</span><b className="num">{c.phone ? formatPhone(c.phone) : "yo'q"}</b></div>
-        <div className="r"><span>Tashriflar</span><b>{c.visitsCount} ta</b></div>
-        {c.noShowCount > 0 && <div className="r"><span>Kelmagan</span><b style={{ color: 'var(--red)' }}>{c.noShowCount} marta</b></div>}
-        <div className="r"><span>Eslatma kanali</span><b>{c.reminderChannel === 'TELEGRAM' ? 'Telegram' : c.reminderChannel === 'SMS' ? 'SMS' : "Yo'q"}</b></div>
+        <div className="r"><span>{t("Telefon")}</span><b className="num">{c.phone ? formatPhone(c.phone) : t("yo'q")}</b></div>
+        <div className="r"><span>{t("Tashriflar")}</span><b>{t('{n} ta', { n: c.visitsCount })}</b></div>
+        {c.noShowCount > 0 && <div className="r"><span>{t("Kelmagan")}</span><b style={{ color: 'var(--red)' }}>{t('{n} marta', { n: c.noShowCount })}</b></div>}
+        <div className="r"><span>{t("Eslatma kanali")}</span><b>{c.reminderChannel === 'TELEGRAM' ? t("Telegram") : c.reminderChannel === 'SMS' ? 'SMS' : t("Yo'q")}</b></div>
       </div>
-      <label className="fld"><span>Soch turi</span><input value={style ?? c.preferredStyle ?? ''} onChange={(e) => setStyle(e.target.value)} placeholder="Masalan: Fade 2" /></label>
-      <label className="fld"><span>Izoh</span><textarea value={notes ?? c.notes ?? ''} onChange={(e) => setNotes(e.target.value)} placeholder="Mijoz haqida eslatma" /></label>
+      <label className="fld"><span>{t("Soch turi")}</span><input value={style ?? c.preferredStyle ?? ''} onChange={(e) => setStyle(e.target.value)} placeholder={t("Masalan: Fade 2")} /></label>
+      <label className="fld"><span>{t("Izoh")}</span><textarea value={notes ?? c.notes ?? ''} onChange={(e) => setNotes(e.target.value)} placeholder={t("Mijoz haqida eslatma")} /></label>
       {c.history.length > 0 && (
         <>
-          <div className="grp">Oxirgi xizmatlar</div>
+          <div className="grp">{t("Oxirgi xizmatlar")}</div>
           <div className="sum">{c.history.map((h) => <div className="r" key={h.id}><span>{dayShort(dateKeyOf(h.startsAt))}</span><b>{h.service}</b></div>)}</div>
         </>
       )}
       <div className="stack">
-        <button type="button" className="cta center" disabled={save.isPending} onClick={() => save.mutate()}>Saqlash</button>
+        <button type="button" className="cta center" disabled={save.isPending} onClick={() => save.mutate()}>{t("Saqlash")}</button>
         <button type="button" className="cta ghost center" onClick={() => openSheet((cl) => <AddSheet me={me} initialDate={dateKeyOf(new Date())} initial={{ phone: c.phone ?? '', name: c.name }} close={cl} />)}>
-          <Icon name="plus" className="sm" />Navbat qo'shish
+          <Icon name="plus" className="sm" />{t("Navbat qo'shish")}
         </button>
       </div>
     </>
@@ -589,63 +591,63 @@ export function Settings({ me }: { me: BarberSelf }) {
 
   return (
     <section className="pad">
-      <h1 className="display">Sozlamalar</h1>
+      <h1 className="display">{t("Sozlamalar")}</h1>
       <p className="sub">{me.displayName}</p>
 
-      <div className="sect" style={{ marginTop: 6 }}>Hisob</div>
+      <div className="sect" style={{ marginTop: 6 }}>{t("Hisob")}</div>
       <AccountCard />
 
-      <div className="sect">Ish vaqti</div>
+      <div className="sect">{t("Ish vaqti")}</div>
       <div className="card">
         {[1, 2, 3, 4, 5, 6, 7].map((wd) => {
           const rows = me.hours.filter((h) => h.weekday === wd).sort((a, b) => a.startMin - b.startMin);
           return (
             <div className="row-c" key={wd}>
-              <button type="button" className="grow" style={{ textAlign: 'left' }} onClick={() => openSheet((close) => <DayHoursSheet weekday={wd} rows={rows} close={close} onSaved={refresh} />)} aria-label={`${DOWF[wd % 7]} ish vaqtini o'zgartirish`}>
-                <strong>{DOWF[wd % 7]}</strong>
-                <small className="num">{rows.length ? rows.map((r) => `${hm(r.startMin)}–${hm(r.endMin)}`).join(', ') : 'Dam olish'}</small>
+              <button type="button" className="grow" style={{ textAlign: 'left' }} onClick={() => openSheet((close) => <DayHoursSheet weekday={wd} rows={rows} close={close} onSaved={refresh} />)} aria-label={t("{day} ish vaqtini o'zgartirish", { day: weekdayName(wd) })}>
+                <strong>{weekdayName(wd)}</strong>
+                <small className="num">{rows.length ? rows.map((r) => `${hm(r.startMin)}–${hm(r.endMin)}`).join(', ') : t("Dam olish")}</small>
               </button>
-              <button type="button" className="sw" role="switch" aria-checked={rows.length > 0} aria-label={`${DOWF[wd % 7]} ish kuni`} onClick={() => hours.mutate({ weekday: wd, ranges: rows.length ? [] : [{ startMin: 540, endMin: 1080 }] })} />
+              <button type="button" className="sw" role="switch" aria-checked={rows.length > 0} aria-label={t('{day} ish kuni', { day: weekdayName(wd) })} onClick={() => hours.mutate({ weekday: wd, ranges: rows.length ? [] : [{ startMin: 540, endMin: 1080 }] })} />
             </div>
           );
         })}
       </div>
       <button type="button" className="cta ghost center" onClick={() => openSheet((close) => <TimeOffSheet close={close} onSaved={refresh} />)}>
-        <Icon name="plus" className="sm" />Tanaffus yoki band vaqt qo'shish
+        <Icon name="plus" className="sm" />{t("Tanaffus yoki band vaqt qo'shish")}
       </button>
       {me.timeOff.length > 0 && (
         <div className="card" style={{ marginTop: 14 }}>
-          {me.timeOff.map((t) => (
-            <div className="row-c" key={t.id}>
+          {me.timeOff.map((off) => (
+            <div className="row-c" key={off.id}>
               <span className="grow">
-                <strong>{t.reason || 'Band vaqt'}</strong>
-                <small className="num">{dayName(dateKeyOf(t.startsAt), today)}, {hm(minutesOf(t.startsAt))}–{hm(minutesOf(t.endsAt))}</small>
+                <strong>{off.reason || t('Band vaqt')}</strong>
+                <small className="num">{dayName(dateKeyOf(off.startsAt), today)}, {hm(minutesOf(off.startsAt))}–{hm(minutesOf(off.endsAt))}</small>
               </span>
-              <button type="button" className="mini" onClick={() => delOff.mutate(t.id)}>O'chirish</button>
+              <button type="button" className="mini" onClick={() => delOff.mutate(off.id)}>{t("O'chirish")}</button>
             </div>
           ))}
         </div>
       )}
 
-      <div className="sect">Xizmatlar</div>
+      <div className="sect">{t("Xizmatlar")}</div>
       <div className="card">
-        {me.services.length === 0 && <p className="muted" style={{ padding: '12px 0' }}>Hali xizmat yo'q. Mijozlar yozila olishi uchun kamida bitta xizmat qo'shing.</p>}
+        {me.services.length === 0 && <p className="muted" style={{ padding: '12px 0' }}>{t("Hali xizmat yo'q. Mijozlar yozila olishi uchun kamida bitta xizmat qo'shing.")}</p>}
         {me.services.map((s) => (
           <div className="row-c" key={s.id}>
             <span className="grow"><strong>{s.name}</strong><small>{durLabel(s.durationMin)}, <span className="num">{money(s.priceUzs)}</span></small></span>
-            <button type="button" className="mini" onClick={() => delSvc.mutate(s.id)}>O'chirish</button>
+            <button type="button" className="mini" onClick={() => delSvc.mutate(s.id)}>{t("O'chirish")}</button>
           </div>
         ))}
       </div>
       <button type="button" className="cta ghost center" onClick={() => openSheet((close) => <ServiceSheet close={close} onSaved={refresh} />)}>
-        <Icon name="plus" className="sm" />Xizmat qo'shish
+        <Icon name="plus" className="sm" />{t("Xizmat qo'shish")}
       </button>
 
-      <div className="sect">Eslatmalar</div>
+      <div className="sect">{t("Eslatmalar")}</div>
       <div className="card">
         <div className="row-c">
-          <span className="grow"><strong>Telegramsiz mijozlarga SMS</strong><small>Eslatma 24 soat va 2 soat oldin boradi</small></span>
-          <button type="button" className="sw" role="switch" aria-checked={me.smsFallback} aria-label="SMS zaxira kanali" onClick={() => sms.mutate(!me.smsFallback)} />
+          <span className="grow"><strong>{t("Telegramsiz mijozlarga SMS")}</strong><small>{t("Eslatma 24 soat va 2 soat oldin boradi")}</small></span>
+          <button type="button" className="sw" role="switch" aria-checked={me.smsFallback} aria-label={t("SMS zaxira kanali")} onClick={() => sms.mutate(!me.smsFallback)} />
         </div>
       </div>
     </section>
@@ -671,7 +673,7 @@ function DayHoursSheet({ weekday, rows, close, onSaved }: { weekday: number; row
       if (r.outsideHours.length) openSheet((c) => <OutsideHoursSheet rows={r.outsideHours} close={c} />);
       else {
         close();
-        toast('Ish vaqti saqlandi');
+        toast(t("Ish vaqti saqlandi"));
       }
     },
   });
@@ -679,23 +681,23 @@ function DayHoursSheet({ weekday, rows, close, onSaved }: { weekday: number; row
   const invalid = ranges.some((r) => r.endMin <= r.startMin);
   return (
     <>
-      <h2>{DOWF[weekday % 7]}</h2>
-      <p className="muted" style={{ marginBottom: 12 }}>Tanaffus uchun ish vaqtini ikki qismga bo'ling.</p>
+      <h2>{weekdayName(weekday)}</h2>
+      <p className="muted" style={{ marginBottom: 12 }}>{t("Tanaffus uchun ish vaqtini ikki qismga bo'ling.")}</p>
       {ranges.map((r, i) => (
         <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-end', marginBottom: 12 }}>
-          <TimeInput label="Dan" value={r.startMin} onChange={(m) => set(i, { startMin: m })} />
-          <TimeInput label="Gacha" value={r.endMin} onChange={(m) => set(i, { endMin: m })} />
-          {ranges.length > 1 && <button type="button" className="mini" onClick={() => setRanges((rs) => rs.filter((_, j) => j !== i))}>O'chirish</button>}
+          <TimeInput label={t("Dan")} value={r.startMin} onChange={(m) => set(i, { startMin: m })} />
+          <TimeInput label={t("Gacha")} value={r.endMin} onChange={(m) => set(i, { endMin: m })} />
+          {ranges.length > 1 && <button type="button" className="mini" onClick={() => setRanges((rs) => rs.filter((_, j) => j !== i))}>{t("O'chirish")}</button>}
         </div>
       ))}
       {ranges.length < 3 && (
         <button type="button" className="mini" style={{ marginBottom: 14 }} onClick={() => setRanges((rs) => [...rs, { startMin: Math.min(rs[rs.length - 1].endMin + 60, 1380), endMin: Math.min(rs[rs.length - 1].endMin + 240, 1440) }])}>
-          Yana oraliq qo'shish
+          {t("Yana oraliq qo'shish")}
         </button>
       )}
-      {invalid && <p className="err" role="alert">Tugash vaqti boshlanishidan keyin bo'lishi kerak.</p>}
+      {invalid && <p className="err" role="alert">{t("Tugash vaqti boshlanishidan keyin bo'lishi kerak.")}</p>}
       {save.error && <p className="err" role="alert">{errMsg(save.error)}</p>}
-      <button type="button" className="cta center" disabled={invalid || save.isPending} onClick={() => save.mutate()}>Saqlash</button>
+      <button type="button" className="cta center" disabled={invalid || save.isPending} onClick={() => save.mutate()}>{t("Saqlash")}</button>
     </>
   );
 }
@@ -704,14 +706,14 @@ function OutsideHoursSheet({ rows, close }: { rows: { id: string; startsAt: stri
   const today = dateKeyOf(new Date());
   return (
     <>
-      <h2>Ish vaqtidan tashqarida navbatlar bor</h2>
-      <p className="muted" style={{ marginBottom: 12 }}>Yangi ish vaqti saqlandi, lekin bu navbatlar unga tushmaydi. Mijozlar bilan kelishib oling yoki navbatni o'zingiz bekor qiling.</p>
+      <h2>{t("Ish vaqtidan tashqarida navbatlar bor")}</h2>
+      <p className="muted" style={{ marginBottom: 12 }}>{t("Yangi ish vaqti saqlandi, lekin bu navbatlar unga tushmaydi. Mijozlar bilan kelishib oling yoki navbatni o'zingiz bekor qiling.")}</p>
       <div className="sum">
         {rows.map((r) => (
           <div className="r" key={r.id}><span>{dayName(dateKeyOf(r.startsAt), today)}, <span className="num">{hm(minutesOf(r.startsAt))}</span></span><b>{r.customer}</b></div>
         ))}
       </div>
-      <button type="button" className="cta center" onClick={close}>Tushunarli</button>
+      <button type="button" className="cta center" onClick={close}>{t("Tushunarli")}</button>
     </>
   );
 }
@@ -728,27 +730,27 @@ function TimeOffSheet({ close, onSaved }: { close: () => void; onSaved: () => vo
     onSuccess: () => {
       onSaved();
       close();
-      toast("Band vaqt qo'shildi");
+      toast(t("Band vaqt qo'shildi"));
     },
   });
   const clash = save.error instanceof ApiError && Array.isArray(save.error.body?.bookings) ? (save.error.body!.bookings as { id: string; startsAt: string; customer: string }[]) : [];
   return (
     <>
-      <h2>Tanaffus yoki band vaqt</h2>
-      <fieldset><legend>Kun</legend><DayStrip selected={date} today={today} onSelect={setDate} /></fieldset>
+      <h2>{t("Tanaffus yoki band vaqt")}</h2>
+      <fieldset><legend>{t("Kun")}</legend><DayStrip selected={date} today={today} onSelect={setDate} /></fieldset>
       <div style={{ display: 'flex', gap: 10, marginBottom: 12 }}>
-        <TimeInput label="Dan" value={from} onChange={setFrom} />
-        <TimeInput label="Gacha" value={to} onChange={setTo} />
+        <TimeInput label={t("Dan")} value={from} onChange={setFrom} />
+        <TimeInput label={t("Gacha")} value={to} onChange={setTo} />
       </div>
-      <label className="fld"><span>Sabab (ixtiyoriy)</span><input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Masalan: tushlik" /></label>
-      {to <= from && <p className="err" role="alert">Tugash vaqti boshlanishidan keyin bo'lishi kerak.</p>}
+      <label className="fld"><span>{t("Sabab (ixtiyoriy)")}</span><input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("Masalan: tushlik")} /></label>
+      {to <= from && <p className="err" role="alert">{t("Tugash vaqti boshlanishidan keyin bo'lishi kerak.")}</p>}
       {save.error && (
         <p className="err" role="alert">
           {errMsg(save.error)}
           {clash.map((c) => <span key={c.id} style={{ display: 'block' }}>{hm(minutesOf(c.startsAt))}, {c.customer}</span>)}
         </p>
       )}
-      <button type="button" className="cta center" disabled={to <= from || save.isPending} onClick={() => save.mutate()}>Saqlash</button>
+      <button type="button" className="cta center" disabled={to <= from || save.isPending} onClick={() => save.mutate()}>{t("Saqlash")}</button>
     </>
   );
 }
@@ -763,24 +765,24 @@ function ServiceSheet({ close, onSaved }: { close: () => void; onSaved: () => vo
     onSuccess: () => {
       onSaved();
       close();
-      toast("Xizmat qo'shildi");
+      toast(t("Xizmat qo'shildi"));
     },
   });
   return (
     <>
-      <h2>Yangi xizmat</h2>
-      <label className="fld"><span>Nomi</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Masalan: Soch olish" /></label>
+      <h2>{t("Yangi xizmat")}</h2>
+      <label className="fld"><span>{t("Nomi")}</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Masalan: Soch olish")} /></label>
       <fieldset>
-        <legend>Davomiyligi</legend>
+        <legend>{t("Davomiyligi")}</legend>
         <div className="chips">
           {[15, 20, 30, 40, 45, 60, 90].map((d) => (
-            <button key={d} type="button" className="chip num" aria-pressed={dur === d} onClick={() => setDur(d)}>{d} daq</button>
+            <button key={d} type="button" className="chip num" aria-pressed={dur === d} onClick={() => setDur(d)}>{t('{n} daq', { n: d })}</button>
           ))}
         </div>
       </fieldset>
-      <label className="fld"><span>Narxi (so'm)</span><input inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="60000" /></label>
+      <label className="fld"><span>{t("Narxi (so'm)")}</span><input inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="60000" /></label>
       {save.error && <p className="err" role="alert">{errMsg(save.error)}</p>}
-      <button type="button" className="cta center" disabled={name.trim().length < 2 || !digits(price) || save.isPending} onClick={() => save.mutate()}>Saqlash</button>
+      <button type="button" className="cta center" disabled={name.trim().length < 2 || !digits(price) || save.isPending} onClick={() => save.mutate()}>{t("Saqlash")}</button>
     </>
   );
 }

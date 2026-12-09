@@ -1,3 +1,4 @@
+import { normLocale } from '../i18n/i18n';
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma, User } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -38,7 +39,7 @@ export class AccountsService {
     return (
       (await this.prisma.user.findUnique({ where: { telegramId } })) ??
       (await this.prisma.user.create({
-        data: { telegramId, name: displayName(from), locale: from.language_code === 'ru' ? 'ru' : 'uz' },
+        data: { telegramId, name: displayName(from), locale: normLocale(from.language_code) },
       }))
     );
   }
@@ -122,7 +123,7 @@ export class AccountsService {
     if (!owner || owner.id === tgUser?.id) {
       const user = tgUser
         ? await this.prisma.user.update({ where: { id: tgUser.id }, data: { phone, phoneVerifiedAt: new Date() } })
-        : await this.prisma.user.create({ data: { telegramId, name: displayName(from), phone, phoneVerifiedAt: new Date(), locale: from.language_code === 'ru' ? 'ru' : 'uz' } });
+        : await this.prisma.user.create({ data: { telegramId, name: displayName(from), phone, phoneVerifiedAt: new Date(), locale: normLocale(from.language_code) } });
       return { ok: true, user, claimed: await this.claimCustomers(user.id, phone), merged: false };
     }
     if (owner.telegramId && owner.telegramId !== telegramId) return { ok: false, reason: 'PHONE_TAKEN' };

@@ -7,6 +7,8 @@ import { AccountsService, TelegramFrom } from '../auth/accounts.service';
 import { AuthModule } from '../auth/auth.module';
 import { LINK_START_PREFIX, TelegramLinkService } from '../auth/telegram-link.service';
 import { TelegramService } from './telegram.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { Locale, normLocale, tr } from '../i18n/i18n';
 
 interface TgMessage {
   from?: TelegramFrom;
@@ -15,11 +17,11 @@ interface TgMessage {
   contact?: { phone_number: string; user_id?: number };
 }
 
-const CONTACT_KEYBOARD = {
-  keyboard: [[{ text: 'Raqamni yuborish', request_contact: true }]],
+const contactKeyboard = (l: Locale) => ({
+  keyboard: [[{ text: tr(l, 'Raqamni yuborish'), request_contact: true }]],
   resize_keyboard: true,
   one_time_keyboard: true,
-};
+});
 
 /**
  * Bot webhook. The only way a phone number becomes "verified" is a contact the user
@@ -29,6 +31,11 @@ const CONTACT_KEYBOARD = {
  * Every update must carry TELEGRAM_WEBHOOK_SECRET (set with setWebhook secret_token):
  * without it anyone could post a fake contact or approve a sign-in link.
  */
+const WELCOME =
+  "Assalomu alaykum! Bu Navbat ilovasining boti: navbat eslatmalari va xabarlar shu yerga keladi.\n\n" +
+  "Ulash uchun ilovada Profil (sartaroshlar uchun Sozlamalar) bo'limida \"Telegram'ni ulash\" ni bosing. " +
+  "Yoki pastdagi tugma bilan raqamingizni yuboring: ilovadagi hisobingiz shu raqam bo'yicha ulanadi.";
+
 @SkipThrottle()
 @Controller('telegram')
 export class TelegramController {
@@ -39,7 +46,14 @@ export class TelegramController {
     private readonly config: ConfigService,
     private readonly accounts: AccountsService,
     private readonly links: TelegramLinkService,
+    private readonly prisma: PrismaService,
   ) {}
+
+  /** The account's chosen language if this Telegram user has one, else Telegram's own setting. */
+  private async locale(from: TelegramFrom): Promise<Locale> {
+    const u = await this.prisma.user.findUnique({ where: { telegramId: BigInt(from.id) }, select: { locale: true } }).catch(() => null);
+    return u ? normLocale(u.locale) : normLocale(from.language_code);
+  }
 
   @Post('webhook')
   @HttpCode(200)
@@ -65,18 +79,17 @@ export class TelegramController {
   private async onStart(msg: TgMessage) {
     const param = msg.text!.split(/\s+/)[1] ?? '';
     if (param.startsWith(LINK_START_PREFIX)) return this.onLink(msg, param.slice(LINK_START_PREFIX.length));
+    const l = await this.locale(msg.from!);
 
     const appUrl = this.config.get<string>('APP_DOWNLOAD_URL');
     await this.tg.sendMessage(
       msg.chat.id,
-      "Assalomu alaykum! Bu Navbat ilovasining boti: navbat eslatmalari va xabarlar shu yerga keladi.\n\n" +
-        "Ulash uchun ilovada Profil (sartaroshlar uchun Sozlamalar) bo'limida \"Telegram'ni ulash\" ni bosing. " +
-        "Yoki pastdagi tugma bilan raqamingizni yuboring: ilovadagi hisobingiz shu raqam bo'yicha ulanadi.",
-      { reply_markup: CONTACT_KEYBOARD },
+      tr(l, WELCOME),
+      { reply_markup: contactKeyboard(l) },
     );
     if (appUrl) {
-      await this.tg.sendMessage(msg.chat.id, 'Ilovani yuklab olish:', {
-        reply_markup: { inline_keyboard: [[{ text: 'Navbat ilovasi', url: appUrl }]] },
+      await this.tg.sendMessage(msg.chat.id, tr(l, 'Ilovani yuklab olish:'), {
+        reply_markup: { inline_keyboard: [[{ text: tr(l, 'Navbat ilovasi'), url: appUrl }]] },
       });
     }
   }
@@ -84,20 +97,24 @@ export class TelegramController {
   /** The signed-in app user tapped "Telegram'ni ulash". */
   private async onLink(msg: TgMessage, linkId: string) {
     const r = await this.links.consume(linkId, msg.from!);
+    const l = await this.locale(msg.from!);
     if (!r) {
-      await this.tg.sendMessage(msg.chat.id, "Bu havola eskirgan yoki ishlatilgan. Ilovada \"Telegram'ni ulash\" ni qayta bosing.");
+      await this.tg.sendMessage(msg.chat.id, tr(l, "Bu havola eskirgan yoki ishlatilgan. Ilovada \"Telegram'ni ulash\" ni qayta bosing."));
       return;
     }
     if (!r.ok) {
       await this.tg.sendMessage(
         msg.chat.id,
-        r.reason === 'TELEGRAM_TAKEN'
-          ? "Bu Telegram hisobi boshqa raqamdagi Navbat hisobiga ulangan. Yordam kerak bo'lsa, qo'llab-quvvatlashga yozing."
-          : "Bu Telegram hisobida boshqa sartarosh profili bor. Birlashtirish uchun qo'llab-quvvatlashga yozing.",
+        tr(
+          l,
+          r.reason === 'TELEGRAM_TAKEN'
+            ? "Bu Telegram hisobi boshqa raqamdagi Navbat hisobiga ulangan. Yordam kerak bo'lsa, qo'llab-quvvatlashga yozing."
+            : "Bu Telegram hisobida boshqa sartarosh profili bor. Birlashtirish uchun qo'llab-quvvatlashga yozing.",
+        ),
       );
       return;
     }
-    await this.tg.sendMessage(msg.chat.id, `Telegram ulandi${r.user.name ? `, ${r.user.name}` : ''}. Navbat eslatmalari endi shu yerga keladi. Ilovaga qaytishingiz mumkin.`, {
+    await this.tg.sendMessage(msg.chat.id, tr(l, 'Telegram ulandi{name}. Navbat eslatmalari endi shu yerga keladi. Ilovaga qaytishingiz mumkin.', { name: r.user.name ? `, ${r.user.name}` : '' }), {
       reply_markup: { remove_keyboard: true },
     });
   }
@@ -105,29 +122,33 @@ export class TelegramController {
   private async onContact(msg: TgMessage) {
     const from = msg.from!;
     const contact = msg.contact!;
+    const l = await this.locale(from);
     if (contact.user_id !== from.id) {
-      await this.tg.sendMessage(msg.chat.id, "Iltimos, faqat o'zingizning raqamingizni yuboring.");
+      await this.tg.sendMessage(msg.chat.id, tr(l, "Iltimos, faqat o'zingizning raqamingizni yuboring."));
       return;
     }
     const phone = normalizePhone(contact.phone_number);
     if (!phone) {
-      await this.tg.sendMessage(msg.chat.id, "Hozircha faqat O'zbekiston raqamlari qo'llab-quvvatlanadi (+998).");
+      await this.tg.sendMessage(msg.chat.id, tr(l, "Hozircha faqat O'zbekiston raqamlari qo'llab-quvvatlanadi (+998)."));
       return;
     }
     const r = await this.accounts.attachPhoneFromTelegram(from, phone);
     if (!r.ok) {
       await this.tg.sendMessage(
         msg.chat.id,
-        r.reason === 'PHONE_TAKEN'
-          ? "Bu raqam boshqa Telegram hisobiga ulangan. Yordam kerak bo'lsa, qo'llab-quvvatlashga yozing."
-          : "Bu raqamda boshqa sartarosh profili bor. Ikkita profilni birlashtirish uchun qo'llab-quvvatlashga yozing.",
+        tr(
+          l,
+          r.reason === 'PHONE_TAKEN'
+            ? "Bu raqam boshqa Telegram hisobiga ulangan. Yordam kerak bo'lsa, qo'llab-quvvatlashga yozing."
+            : "Bu raqamda boshqa sartarosh profili bor. Ikkita profilni birlashtirish uchun qo'llab-quvvatlashga yozing.",
+        ),
         { reply_markup: { remove_keyboard: true } },
       );
       return;
     }
-    const parts = ['Raqamingiz tasdiqlandi.'];
-    if (r.merged) parts.push('Ilovadagi hisobingiz bilan birlashtirildi.');
-    parts.push(r.claimed > 0 ? `${r.claimed} ta sartaroshdagi tarixingiz hisobingizga ulandi.` : 'Endi navbat olishingiz mumkin.');
+    const parts = [tr(l, 'Raqamingiz tasdiqlandi.')];
+    if (r.merged) parts.push(tr(l, 'Ilovadagi hisobingiz bilan birlashtirildi.'));
+    parts.push(r.claimed > 0 ? tr(l, '{n} ta sartaroshdagi tarixingiz hisobingizga ulandi.', { n: r.claimed }) : tr(l, 'Endi navbat olishingiz mumkin.'));
     await this.tg.sendMessage(msg.chat.id, parts.join(' '), { reply_markup: { remove_keyboard: true } });
   }
 }
