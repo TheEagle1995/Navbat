@@ -15,6 +15,9 @@ export function validateEnv(env: Record<string, unknown>): Record<string, unknow
   if (env.NODE_ENV === 'production' && env.GOOGLE_PLAY_SERVICE_ACCOUNT && String(env.GOOGLE_RTDN_TOKEN ?? '').length < 16) {
     throw new Error('GOOGLE_RTDN_TOKEN (16+ chars) is required when GOOGLE_PLAY_SERVICE_ACCOUNT is set');
   }
+  if (env.PLAY_REVIEW_PHONE && !/^\d{6}$/.test(String(env.PLAY_REVIEW_CODE ?? ''))) {
+    throw new Error('PLAY_REVIEW_CODE must be 6 digits when PLAY_REVIEW_PHONE is set');
+  }
   if (env.NODE_ENV === 'production' && env.CLICK_SERVICE_ID && (!env.CLICK_MERCHANT_ID || String(env.CLICK_SECRET_KEY ?? '').length < 8)) {
     throw new Error('CLICK_MERCHANT_ID and CLICK_SECRET_KEY are required when CLICK_SERVICE_ID is set');
   }

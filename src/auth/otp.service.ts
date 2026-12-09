@@ -50,8 +50,12 @@ export class OtpService {
     if (recent.length >= MAX_SENDS_PER_HOUR) {
       throw new HttpException({ code: 'OTP_LIMIT', message: "Juda ko'p urinish. Bir soatdan keyin qayta urinib ko'ring." }, HttpStatus.TOO_MANY_REQUESTS);
     }
-    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    // Google Play's reviewers cannot receive our SMS: one configured number gets a fixed code
+    // instead (PLAY_REVIEW_PHONE / PLAY_REVIEW_CODE, given to Play in "App access").
+    const review = this.reviewCode(phone);
+    const code = review ?? String(randomInt(0, 1_000_000)).padStart(6, '0');
     await this.prisma.otpCode.create({ data: { phone, codeHash: this.hash(phone, code), expiresAt: new Date(now + CODE_TTL_MS) } });
+    if (review) return { sent: true, retryAfterSec: RESEND_AFTER_MS / 1000 };
     try {
       await this.sms.send(phone, tr(locale, 'Navbat: kirish kodi {code}. Hech kimga aytmang.', { code }));
     } catch (e) {
@@ -64,6 +68,12 @@ export class OtpService {
   }
 
   /** Returns the verified phone; throws on a wrong, used or expired code. */
+  private reviewCode(phone: string): string | null {
+    const p = this.config.get<string>('PLAY_REVIEW_PHONE');
+    const c = this.config.get<string>('PLAY_REVIEW_CODE') ?? '';
+    return p && /^\d{6}$/.test(c) && normalizePhone(p) === phone ? c : null;
+  }
+
   async verify(raw: string, code: string): Promise<string> {
     const phone = this.phoneOrThrow(raw);
     const row = await this.prisma.otpCode.findFirst({
