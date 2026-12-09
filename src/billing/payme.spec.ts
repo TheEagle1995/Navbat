@@ -11,7 +11,7 @@ const config = { get: (k: string) => ({ PAYME_KEY: KEY, PAYME_MERCHANT_ID: 'm1' 
 function setup() {
   const prisma = fakePrisma('payment', 'subscription');
   prisma.payment.rows.push({ id: PID, shopId: 'shop1', provider: 'PAYME', months: 1, seats: 2, amountUzs: 118000, status: 'PENDING', providerTxnId: null, txnState: null });
-  const billing = new BillingService(prisma as never, config as never);
+  const billing = new BillingService(prisma as never, config as never, {} as never);
   const payme = new PaymeService(prisma as never, config as never, billing);
   const call = (method: string, params: Record<string, unknown>, auth = AUTH) => payme.handle(auth, { id: 1, method, params }) as Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   return { prisma, call };

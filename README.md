@@ -14,8 +14,8 @@ cp .env.example .env            # fill TELEGRAM_BOT_TOKEN, set a real JWT_SECRET
 npm ci
 docker compose up -d postgres redis
 
-# One-time: create the initial migration from schema.prisma, then add the overlap constraint
-npx prisma migrate dev --name init
+# Tables from prisma/migrations (committed), then the overlap constraint
+npx prisma migrate deploy
 npm run db:overlap              # idempotent; safe to re-run
 npm run db:seed                 # demo barbers + client
 
@@ -23,8 +23,12 @@ npm run start:dev               # API   -> http://localhost:3000  (Swagger: /doc
 npm run build && npm run worker # reminders/notifications worker (separate process)
 ```
 
-Everything in one go (api, worker, postgres, redis): `docker compose up --build`
-(requires the `prisma/migrations` folder created by `migrate dev` above).
+Everything in one go (api, worker, postgres, redis): `docker compose up --build`.
+
+Schema changes: edit `schema.prisma`, then `npx prisma migrate dev --name <what>` and commit the new
+folder in `prisma/migrations`. CI fails when the schema is ahead of the migrations and publishes the
+missing SQL to the `ci-generated` branch. A database made earlier with `db push` is baselined once:
+`npx prisma db push && npx prisma migrate resolve --applied 20261210000000_init`.
 
 Dev login without Telegram (`AUTH_DEV_ENABLED=true`, refused in production):
 `POST /api/v1/auth/dev {"phone":"+998901112233","name":"Jasur"}` returns a JWT.
@@ -98,7 +102,6 @@ vaqtlarini hisoblab, oralig'iga mos keladigan har bir mijozga Telegramda "Navbat
 (`MINI_APP_URL?barber=&date=&service=`). Birinchi yozilgan oladi, poygani `booking_no_overlap` hal qiladi.
 Bir mijozga bitta yozuv bo'yicha 30 daqiqada bir martadan ko'p xabar bormaydi; mijoz o'sha kunga yozilsa yozuv yopiladi.
 
-Sxemaga `WaitlistEntry` modeli qo'shilgan: `npx prisma migrate dev --name waitlist` ni ishga tushiring.
 
 ## Sartaroshxona (jamoa) rejimi
 
@@ -108,7 +111,6 @@ Egasi alohida rol emas: `Shop.ownerId` bo'lgan sartarosh egasi hisoblanadi, shun
 `GET stats?from=&to=` (≤ 92 kun; tushum faqat COMPLETED dan, kelmaganlar ulushi, online ulushi, yangi mijozlar).
 Taklif havolasi: `MINI_APP_URL?join=KOD`. Usta chiqarilsa yoki o'zi chiqsa, mijozlari va navbatlari o'zida qoladi.
 
-Sxemaga `Shop.inviteCode` qo'shilgan: `npx prisma migrate dev --name shop_invite`.
 
 ## Android ilova (APK)
 
@@ -161,7 +163,6 @@ Obuna tugasa ham ustalar o'z rejasi va mijozlari bilan ishlayveradi.
   bajarilgandan keyin bekor qilinsa oylar qaytarib olinadi).
 - **Naqd / o'tkazma:** ADMIN `POST /api/v1/admin/shops/:id/subscription {months, amountUzs}`.
 
-Yangi jadvallar uchun: `npx prisma migrate dev --name auth_sessions_billing` (Click uchun `Payment.seq` ham shu migratsiyaga kiradi).
 
 ### Click
 
@@ -198,4 +199,19 @@ Dizayn tizimi `web/src/styles.css`: iliq qog'oz fon, oq kartalar, **yashil** —
 - **Mijoz odati** — `src/customers/habit.ts`: 3+ tashrifdan median oraliq, sevimli xizmat, keyingi kelish sanasi. Mijoz kartasida ko'rinadi; `GET /me/barber/customers/due` — vaqti kelgan va hali yozilmagan doimiy mijozlar ("Qaytishi kerak"), qo'ng'iroq / SMS / navbat bir bosishda.
 - **Kunlik Telegram xulosa** — `src/notifications/digest.ts`: sartarosh tanlagan vaqtda (07:00–09:00) bugungi jadval va bo'sh oynalar uning tilida. Worker har 5 daqiqada `barber-digest` ishini bajaradi, har kuni bir marta (atomik claim). `GET /me/barber/digest` — namuna, `POST /me/barber/digest/test` — hozir yuborish. Yangi navbat / bekor qilish xabarlarini o'chirish mumkin.
 
-Sxemaga `Barber.digestMin`, `lastDigestOn`, `notifyNew`, `notifyCancel` qo'shilgan: `npx prisma migrate dev --name barber_digest`.
+
+## Google Play'ga chiqarish
+
+Play build (`VITE_STORE=play`) Pro'ni faqat Google Play Billing orqali sotadi (Play qoidasi), Payme/Click
+yashiriladi. Tariflar jamoa hajmi bo'yicha: `navbat_pro_3`, `navbat_pro_6`, `navbat_pro_12`, har birida
+`monthly` va `yearly` base plan. Server xaridni Google'dan tekshiradi (`POST /api/v1/me/shop/subscription/google`),
+xaridni sartaroshxonaga `obfuscatedAccountId` bilan bog'laydi va RTDN orqali yangilanishlarni oladi
+(`POST /api/v1/payments/google/rtdn?token=GOOGLE_RTDN_TOKEN`). Muhit: `GOOGLE_PLAY_SERVICE_ACCOUNT`,
+`GOOGLE_RTDN_TOKEN`, `SUPPORT_EMAIL`, `LEGAL_OWNER`.
+
+Ommaviy sahifalar (prefiks yo'q): `/privacy`, `/terms`, `/delete-account` (`?lang=uz|ru|en`).
+Hisobni o'chirish: ilovada Profil → «Hisobni o'chirish» (`DELETE /api/v1/me`).
+
+Imzolangan `.aab`: Actions → "Android release (Google Play)" → Run (yoki `v1.0.0` teg). Kerakli sozlamalar:
+`vars.API_URL` (https), secrets `NAVBAT_KEYSTORE_BASE64`, `NAVBAT_KEYSTORE_PASSWORD`, `NAVBAT_KEY_ALIAS`,
+`NAVBAT_KEY_PASSWORD`. Natija `apk-builds` branchida: `navbat-release.aab`, `navbat-release.apk`.

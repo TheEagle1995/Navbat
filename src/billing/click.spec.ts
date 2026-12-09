@@ -23,7 +23,7 @@ function req(action: 0 | 1, over: Record<string, string> = {}) {
 function setup() {
   const prisma = fakePrisma('payment', 'subscription');
   prisma.payment.rows.push({ id: PID, seq: 42, shopId: 'shop1', provider: 'CLICK', months: 3, seats: 2, amountUzs: 118000, status: 'PENDING', providerTxnId: null });
-  const svc = new ClickService(prisma as never, config as never, new BillingService(prisma as never, config as never));
+  const svc = new ClickService(prisma as never, config as never, new BillingService(prisma as never, config as never, {} as never));
   return { prisma, svc };
 }
 
@@ -65,7 +65,7 @@ describe('Click SHOP API', () => {
   });
 
   it('builds the checkout link', () => {
-    const billing = new BillingService(t.prisma as never, config as never);
+    const billing = new BillingService(t.prisma as never, config as never, {} as never);
     const u = new URL(billing.clickCheckoutUrl(PID, 118000));
     expect(u.searchParams.get('service_id')).toBe('777');
     expect(u.searchParams.get('merchant_id')).toBe('55');
