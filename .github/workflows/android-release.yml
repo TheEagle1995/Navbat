@@ -83,8 +83,9 @@ jobs:
           export NAVBAT_KEYSTORE_FILE="$RUNNER_TEMP/upload.jks"
           echo "$KS" | base64 -d > "$NAVBAT_KEYSTORE_FILE"
           chmod +x gradlew
-          ./gradlew --no-daemon bundleRelease assembleRelease
+          code=0; ../../.github/scripts/gradle.sh bundleRelease assembleRelease || code=$?
           rm -f "$NAVBAT_KEYSTORE_FILE"
+          exit $code
 
       - name: Verify signatures
         working-directory: web/android/app/build/outputs
