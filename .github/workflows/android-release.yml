@@ -52,7 +52,9 @@ jobs:
           bot="${VAR_BOT:-$(file BOT_USERNAME)}"
           case "$api" in
             https://*/api/v1) ;;
-            "") echo "::error::Server address missing: set variable API_URL or API_URL in web/release.env"; exit 1;;
+            "")
+              if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" = branch ]; then echo "::notice::web/release.env has no API_URL yet: nothing to build"; echo "SKIP=1" >> "$GITHUB_ENV"; exit 0; fi
+              echo "::error::Server address missing: set variable API_URL or API_URL in web/release.env"; exit 1;;
             *) echo "::error::API_URL must look like https://api.example.uz/api/v1 (got $api)"; exit 1;;
           esac
           echo "VITE_API_URL=$api" >> "$GITHUB_ENV"
@@ -61,28 +63,34 @@ jobs:
           echo "versionCode=$NAVBAT_VERSION_CODE versionName=${NAVBAT_VERSION_NAME#v} api=$api"
           echo "NAVBAT_VERSION_NAME=${NAVBAT_VERSION_NAME#v}" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-node@v5
+      - if: env.SKIP != '1'
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      - uses: actions/setup-java@v5
+      - if: env.SKIP != '1'
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
 
-      - run: npm ci
+      - if: env.SKIP != '1'
+        run: npm ci
 
-      - name: Build web app
+      - if: env.SKIP != '1'
+        name: Build web app
         env:
           VITE_DEMO: "false"
           VITE_STORE: play
         run: npm run build
 
-      - run: npx cap sync android
+      - if: env.SKIP != '1'
+        run: npx cap sync android
 
-      - name: Build release
+      - if: env.SKIP != '1'
+        name: Build release
         working-directory: web/android
         env:
           KS: ${{ secrets.NAVBAT_KEYSTORE_BASE64 }}
@@ -102,7 +110,8 @@ jobs:
           fi
           exit $code
 
-      - name: Check the build
+      - if: env.SKIP != '1'
+        name: Check the build
         working-directory: web/android/app/build/outputs
         run: |
           aab=bundle/release/app-release.aab
@@ -115,7 +124,8 @@ jobs:
             "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs apk/release/app-release.apk | head -3
           fi
 
-      - name: Publish to apk-builds branch
+      - if: env.SKIP != '1'
+        name: Publish to apk-builds branch
         working-directory: .
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
