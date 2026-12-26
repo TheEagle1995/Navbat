@@ -627,6 +627,8 @@ const en: Dict = {
   "Xarid Google Play'da topilmadi": "Purchase not found in Google Play",
   "Bu xarid boshqa sartaroshxonaga tegishli": "This purchase belongs to another barbershop",
   "Obuna rejasidagi ustalar soni to'lgan. Egasidan rejani kattaroq jamoaga o'tkazishni so'rang.": "The plan has no free barber seats left. Ask the owner to move to a plan for a bigger team.",
+  "Hisob topilmadi. Qayta kiring.": "Account not found. Sign in again.",
+  "Hozir juda ko'p so'rov bor. Bir necha daqiqadan keyin urinib ko'ring yoki Telegram orqali kiring.": "Too many requests right now. Try again in a few minutes or sign in with Telegram.",
 };
 
 export default en;
