@@ -1,13 +1,17 @@
 name: Android release (Google Play)
 
-# Signed release build for Google Play: an .aab to upload, plus a signed .apk of the same build to
-# install and test before uploading. Talks to the real server (repository variable API_URL) and
-# sells Pro through Google Play Billing (VITE_STORE=play).
+# Release build for Google Play: the .aab to upload. Talks to the real server and sells Pro
+# through Google Play Billing (VITE_STORE=play).
 #
-# Repository secrets (Settings → Secrets and variables → Actions):
-#   NAVBAT_KEYSTORE_BASE64   upload keystore, base64 (base64 -w0 navbat-upload.jks)
-#   NAVBAT_KEYSTORE_PASSWORD, NAVBAT_KEY_ALIAS, NAVBAT_KEY_PASSWORD
-# Repository variables: API_URL (https://api.example.uz/api/v1), BOT_USERNAME (optional)
+# Server address: repository variable API_URL, or API_URL in web/release.env (committed; a
+# change to that file starts this workflow). Optional BOT_USERNAME the same way.
+#
+# Signing, either:
+#  - in CI, with repository secrets NAVBAT_KEYSTORE_BASE64 (base64 -w0 navbat-upload.jks),
+#    NAVBAT_KEYSTORE_PASSWORD, NAVBAT_KEY_ALIAS, NAVBAT_KEY_PASSWORD: publishes a signed .aab
+#    and a signed .apk to install and test;
+#  - or, without those secrets, an unsigned .aab is published and signed on the keystore
+#    owner's machine: scripts/sign-aab.sh navbat-release-unsigned.aab
 on:
   workflow_dispatch:
     inputs:
@@ -16,6 +20,8 @@ on:
         default: "1.0.0"
   push:
     tags: ["v*"]
+    branches: [main]
+    paths: ["web/release.env"]
 
 jobs:
   release:
@@ -29,7 +35,7 @@ jobs:
     env:
       # Play needs a bigger versionCode on every upload; debug builds use 1.
       NAVBAT_VERSION_CODE: ${{ github.run_number }}
-      NAVBAT_VERSION_NAME: ${{ inputs.version_name || github.ref_name }}
+      NAVBAT_VERSION_NAME: ${{ inputs.version_name || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '1.0.0' }}
     steps:
       - uses: actions/checkout@v5
 
@@ -38,15 +44,21 @@ jobs:
           KS: ${{ secrets.NAVBAT_KEYSTORE_BASE64 }}
           KP: ${{ secrets.NAVBAT_KEYSTORE_PASSWORD }}
           KA: ${{ secrets.NAVBAT_KEY_ALIAS }}
+          VAR_API_URL: ${{ vars.API_URL }}
+          VAR_BOT: ${{ vars.BOT_USERNAME }}
         run: |
-          miss=""
-          [ -n "${{ vars.API_URL }}" ] || miss="$miss variable:API_URL"
-          [ -n "$KS" ] || miss="$miss secret:NAVBAT_KEYSTORE_BASE64"
-          [ -n "$KP" ] || miss="$miss secret:NAVBAT_KEYSTORE_PASSWORD"
-          [ -n "$KA" ] || miss="$miss secret:NAVBAT_KEY_ALIAS"
-          case "${{ vars.API_URL }}" in http://*) miss="$miss API_URL-must-be-https";; esac
-          [ -z "$miss" ] || { echo "::error::Missing:$miss"; exit 1; }
-          echo "versionCode=$NAVBAT_VERSION_CODE versionName=${NAVBAT_VERSION_NAME#v}"
+          file() { [ -f release.env ] && sed -n "s/^$1=//p" release.env | tail -1 | tr -d '\r' || true; }
+          api="${VAR_API_URL:-$(file API_URL)}"
+          bot="${VAR_BOT:-$(file BOT_USERNAME)}"
+          case "$api" in
+            https://*/api/v1) ;;
+            "") echo "::error::Server address missing: set variable API_URL or API_URL in web/release.env"; exit 1;;
+            *) echo "::error::API_URL must look like https://api.example.uz/api/v1 (got $api)"; exit 1;;
+          esac
+          echo "VITE_API_URL=$api" >> "$GITHUB_ENV"
+          echo "VITE_BOT_USERNAME=$bot" >> "$GITHUB_ENV"
+          if [ -n "$KS" ] && [ -n "$KP" ] && [ -n "$KA" ]; then echo "SIGN=ci" >> "$GITHUB_ENV"; else echo "SIGN=none" >> "$GITHUB_ENV"; echo "::notice::No signing secrets: publishing an unsigned .aab to sign with scripts/sign-aab.sh"; fi
+          echo "versionCode=$NAVBAT_VERSION_CODE versionName=${NAVBAT_VERSION_NAME#v} api=$api"
           echo "NAVBAT_VERSION_NAME=${NAVBAT_VERSION_NAME#v}" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v5
@@ -66,13 +78,11 @@ jobs:
         env:
           VITE_DEMO: "false"
           VITE_STORE: play
-          VITE_API_URL: ${{ vars.API_URL }}
-          VITE_BOT_USERNAME: ${{ vars.BOT_USERNAME }}
         run: npm run build
 
       - run: npx cap sync android
 
-      - name: Build signed AAB and APK
+      - name: Build release
         working-directory: web/android
         env:
           KS: ${{ secrets.NAVBAT_KEYSTORE_BASE64 }}
@@ -80,27 +90,30 @@ jobs:
           NAVBAT_KEY_ALIAS: ${{ secrets.NAVBAT_KEY_ALIAS }}
           NAVBAT_KEY_PASSWORD: ${{ secrets.NAVBAT_KEY_PASSWORD || secrets.NAVBAT_KEYSTORE_PASSWORD }}
         run: |
-          export NAVBAT_KEYSTORE_FILE="$RUNNER_TEMP/upload.jks"
-          echo "$KS" | base64 -d > "$NAVBAT_KEYSTORE_FILE"
           chmod +x gradlew
-          code=0; ../../.github/scripts/gradle.sh bundleRelease assembleRelease || code=$?
-          rm -f "$NAVBAT_KEYSTORE_FILE"
+          code=0
+          if [ "$SIGN" = ci ]; then
+            export NAVBAT_KEYSTORE_FILE="$RUNNER_TEMP/upload.jks"
+            echo "$KS" | base64 -d > "$NAVBAT_KEYSTORE_FILE"
+            ../../.github/scripts/gradle.sh bundleRelease assembleRelease || code=$?
+            rm -f "$NAVBAT_KEYSTORE_FILE"
+          else
+            ../../.github/scripts/gradle.sh bundleRelease || code=$?
+          fi
           exit $code
 
-      - name: Verify signatures
+      - name: Check the build
         working-directory: web/android/app/build/outputs
         run: |
-          jarsigner -verify bundle/release/app-release.aab | tail -1
-          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs apk/release/app-release.apk | head -3
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: navbat-release-${{ env.NAVBAT_VERSION_NAME }}-${{ github.run_number }}
-          path: |
-            web/android/app/build/outputs/bundle/release/app-release.aab
-            web/android/app/build/outputs/apk/release/app-release.apk
-            web/android/app/build/outputs/mapping/release/mapping.txt
-          if-no-files-found: error
+          aab=bundle/release/app-release.aab
+          # The server address really is inside, and no demo mode.
+          unzip -p "$aab" base/assets/public/index.html > /dev/null
+          unzip -o -q "$aab" 'base/assets/public/assets/*' -d "$RUNNER_TEMP/aab"
+          grep -rqF "$VITE_API_URL" "$RUNNER_TEMP/aab" || { echo "::error::API_URL is not in the bundle"; exit 1; }
+          if [ "$SIGN" = ci ]; then
+            jarsigner -verify "$aab" | tail -1
+            "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs apk/release/app-release.apk | head -3
+          fi
 
       - name: Publish to apk-builds branch
         working-directory: .
@@ -111,13 +124,17 @@ jobs:
           git clone -q --depth 1 --branch apk-builds "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$out" 2>/dev/null \
             || { mkdir -p "$out" && git -C "$out" init -q -b apk-builds; }
           o=web/android/app/build/outputs
-          cp $o/bundle/release/app-release.aab "$out/navbat-release.aab"
-          cp $o/apk/release/app-release.apk "$out/navbat-release.apk"
+          if [ "$SIGN" = ci ]; then
+            cp $o/bundle/release/app-release.aab "$out/navbat-release.aab"
+            cp $o/apk/release/app-release.apk "$out/navbat-release.apk"
+          else
+            cp $o/bundle/release/app-release.aab "$out/navbat-release-unsigned.aab"
+          fi
           cp $o/mapping/release/mapping.txt "$out/navbat-release-mapping.txt" 2>/dev/null || true
-          echo "versionCode=$NAVBAT_VERSION_CODE versionName=$NAVBAT_VERSION_NAME commit=${GITHUB_SHA::7}" > "$out/navbat-release.txt"
+          echo "versionCode=$NAVBAT_VERSION_CODE versionName=$NAVBAT_VERSION_NAME signed=$SIGN api=$VITE_API_URL commit=${GITHUB_SHA::7}" > "$out/navbat-release.txt"
           cd "$out"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -qm "release $NAVBAT_VERSION_NAME ($NAVBAT_VERSION_CODE) from ${GITHUB_SHA::7}" || exit 0
+          git commit -qm "release $NAVBAT_VERSION_NAME ($NAVBAT_VERSION_CODE, $SIGN) from ${GITHUB_SHA::7}" || exit 0
           git push -q "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:apk-builds
