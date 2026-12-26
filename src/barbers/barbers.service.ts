@@ -34,7 +34,7 @@ export class BarbersService {
   ) {}
 
   async list(q?: string) {
-    const term = q?.trim();
+    const term = q?.trim().slice(0, 80);
     const rows = await this.prisma.barber.findMany({
       where: {
         active: true,
@@ -42,7 +42,7 @@ export class BarbersService {
           ? { OR: [{ displayName: { contains: term, mode: 'insensitive' } }, { shop: { name: { contains: term, mode: 'insensitive' } } }] }
           : {}),
       },
-      include: { shop: true, services: { where: { active: true }, select: { priceUzs: true } } },
+      include: { shop: { select: { name: true, city: true, address: true } }, services: { where: { active: true }, select: { priceUzs: true } } },
       orderBy: [{ ratingAvg: { sort: 'desc', nulls: 'last' } }, { ratingCount: 'desc' }],
       take: 50,
     });
@@ -62,7 +62,8 @@ export class BarbersService {
     const b = await this.prisma.barber.findFirst({
       where: { id, active: true },
       include: {
-        shop: true,
+        // Public page: never the invite code (it lets anyone join the team) or the owner's id.
+        shop: { select: { name: true, city: true, address: true, lat: true, lng: true } },
         services: { where: { active: true }, orderBy: { priceUzs: 'asc' } },
         hours: { orderBy: [{ weekday: 'asc' }, { startMin: 'asc' }] },
       },

@@ -23,7 +23,7 @@ export class CustomersService {
 
   async list(userId: string, q?: string, asBarberId?: string) {
     const barberId = await this.barberId(userId, asBarberId);
-    const term = q?.trim();
+    const term = q?.trim().slice(0, 80);
     const digits = term?.replace(/\D/g, '') ?? '';
     const where: Prisma.CustomerWhereInput = {
       barberId,

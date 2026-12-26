@@ -61,8 +61,8 @@ export class PaymeController {
 
   @Post('payme')
   @HttpCode(200)
-  rpc(@Headers('authorization') auth: string | undefined, @Body() body: RpcRequest) {
-    return this.payme.handle(auth, body);
+  rpc(@Headers('authorization') auth: string | undefined, @Body() body: RpcRequest | undefined) {
+    return this.payme.handle(auth, body ?? null);
   }
 }
 
@@ -74,14 +74,15 @@ export class ClickController {
 
   @Post('prepare')
   @HttpCode(200)
-  prepare(@Body() body: ClickRequest) {
-    return this.click.prepare(body);
+  prepare(@Body() body: ClickRequest | undefined) {
+    // Express 5 leaves the body undefined when nothing was posted.
+    return this.click.prepare(body ?? {});
   }
 
   @Post('complete')
   @HttpCode(200)
-  complete(@Body() body: ClickRequest) {
-    return this.click.complete(body);
+  complete(@Body() body: ClickRequest | undefined) {
+    return this.click.complete(body ?? {});
   }
 }
 
@@ -100,12 +101,12 @@ export class GoogleRtdnController {
 
   @Post('rtdn')
   @HttpCode(204)
-  async rtdn(@Query('token') token: string | undefined, @Body() body: RtdnPush): Promise<void> {
+  async rtdn(@Query('token') token: string | undefined, @Body() body: RtdnPush | undefined): Promise<void> {
     const want = this.config.get<string>('GOOGLE_RTDN_TOKEN') ?? '';
     const a = Buffer.from(token ?? '');
     const b = Buffer.from(want);
     if (!want || a.length !== b.length || !timingSafeEqual(a, b)) throw new ForbiddenException();
-    await this.billing.handleRtdn(body);
+    await this.billing.handleRtdn(body ?? {});
   }
 }
 

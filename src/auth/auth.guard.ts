@@ -10,27 +10,40 @@ import {
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { Role } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
 
 export interface AuthUser {
   id: string;
   role: Role;
 }
 
+/**
+ * Verifies the access token, then reads the account itself: a deleted account's token stops
+ * working at once, and the role comes from the database, so taking a role away (ADMIN, or a
+ * barber deleting the profile) applies to tokens issued before.
+ */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  constructor(private readonly jwt: JwtService) {}
+  constructor(
+    private readonly jwt: JwtService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest<{ headers: Record<string, string | undefined>; user?: AuthUser }>();
     const header = req.headers['authorization'];
     if (!header?.startsWith('Bearer ')) throw new UnauthorizedException('Token kerak');
+    let sub: string;
     try {
-      const payload = await this.jwt.verifyAsync<{ sub: string; role: Role }>(header.slice(7));
-      req.user = { id: payload.sub, role: payload.role };
-      return true;
+      const payload = await this.jwt.verifyAsync<{ sub: string; role: Role }>(header.slice(7), { algorithms: ['HS256'] });
+      sub = payload.sub;
     } catch {
       throw new UnauthorizedException('Token yaroqsiz yoki muddati tugagan');
     }
+    const user = typeof sub === 'string' && /^[0-9a-f-]{36}$/i.test(sub) ? await this.prisma.user.findUnique({ where: { id: sub }, select: { id: true, role: true } }) : null;
+    if (!user) throw new UnauthorizedException({ code: 'SESSION_INVALID', message: 'Hisob topilmadi. Qayta kiring.' });
+    req.user = { id: user.id, role: user.role };
+    return true;
   }
 }
 

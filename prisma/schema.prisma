@@ -404,3 +404,11 @@ model Payment {
 
   @@index([shopId, createdAt])
 }
+
+/// Phones that already used a Pro trial. Kept after an account is deleted, so deleting and
+/// signing up again with the same number does not give a new free trial. Only an HMAC of the
+/// number (keyed with the server secret) is kept.
+model TrialClaim {
+  phoneHash String   @id @db.Char(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+}

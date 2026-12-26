@@ -1,11 +1,13 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Queue } from 'bullmq';
 import { NotificationChannel, NotificationType, Prisma } from '@prisma/client';
 import { addDays, dateKeyOf } from '../common/tz';
 import { PrismaService } from '../prisma/prisma.service';
 import { barberNotice } from './messages';
 import { normLocale } from '../i18n/i18n';
+import { smsAllowed, smsLimitsFrom } from './sms-policy';
 
 export const NOTIFICATIONS_QUEUE = 'notifications';
 const HOUR = 3600_000;
@@ -21,6 +23,7 @@ export class NotificationsService {
   constructor(
     private readonly prisma: PrismaService,
     @InjectQueue(NOTIFICATIONS_QUEUE) private readonly queue: Queue,
+    private readonly config: ConfigService,
   ) {}
 
   private load(bookingId: string): Promise<BookingForNotify> {
@@ -30,15 +33,34 @@ export class NotificationsService {
     });
   }
 
-  /** Telegram when the customer is on Telegram, otherwise SMS if the barber allows it. */
-  private pickChannel(b: BookingForNotify): NotificationChannel | null {
+  /** Telegram when the customer is on Telegram, otherwise SMS when sms-policy allows it. */
+  private async pickChannel(b: BookingForNotify): Promise<NotificationChannel | null> {
     if (b.customer.user?.telegramId) return 'TELEGRAM';
-    if (b.barber.smsFallback && b.customer.phone) return 'SMS';
-    return null;
+    const phone = b.customer.phone;
+    if (!b.barber.smsFallback || !phone) return null;
+    const since = new Date(Date.now() - 24 * HOUR);
+    const [sub, sentByBarber, sentToPhone] = await Promise.all([
+      b.barber.shopId ? this.prisma.subscription.findUnique({ where: { shopId: b.barber.shopId }, select: { paidUntil: true } }) : null,
+      this.prisma.notification.count({ where: { channel: 'SMS', booking: { barberId: b.barberId, createdAt: { gte: since } } } }),
+      this.prisma.notification.count({ where: { channel: 'SMS', customer: { phone }, booking: { createdAt: { gte: since } } } }),
+    ]);
+    const ok = smsAllowed(
+      {
+        smsFallback: b.barber.smsFallback,
+        customerPhone: phone,
+        customerVerifiedPhone: !!b.customer.user?.phoneVerifiedAt && b.customer.user.phone === phone,
+        shopPaid: !!sub?.paidUntil && sub.paidUntil > new Date(),
+        barberPhoneVerified: !!b.barber.user.phoneVerifiedAt,
+        sentByBarber,
+        sentToPhone,
+      },
+      smsLimitsFrom((k) => this.config.get<string>(k)),
+    );
+    return ok ? 'SMS' : null;
   }
 
   private async enqueue(type: NotificationType, b: BookingForNotify, at: Date): Promise<void> {
-    const channel = this.pickChannel(b);
+    const channel = await this.pickChannel(b);
     if (!channel) return;
     const row = await this.prisma.notification.upsert({
       where: { bookingId_type_channel: { bookingId: b.id, type, channel } },

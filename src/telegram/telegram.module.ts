@@ -57,14 +57,14 @@ export class TelegramController {
 
   @Post('webhook')
   @HttpCode(200)
-  async webhook(@Headers('x-telegram-bot-api-secret-token') secret: string | undefined, @Body() update: { message?: TgMessage }) {
+  async webhook(@Headers('x-telegram-bot-api-secret-token') secret: string | undefined, @Body() update: { message?: TgMessage } | undefined) {
     const expected = this.config.get<string>('TELEGRAM_WEBHOOK_SECRET');
     if (!expected) throw new ServiceUnavailableException('TELEGRAM_WEBHOOK_SECRET is not set');
     const a = Buffer.from(secret ?? '');
     const b = Buffer.from(expected);
     if (a.length !== b.length || !timingSafeEqual(a, b)) throw new UnauthorizedException();
 
-    const msg = update.message;
+    const msg = update?.message;
     // Private chats only: a contact or /start in a group must not sign anyone in.
     if (!msg?.from || (msg.chat.type && msg.chat.type !== 'private')) return { ok: true };
     try {

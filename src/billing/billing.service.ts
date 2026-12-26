@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { ConfigService } from '@nestjs/config';
 import { Prisma, Shop } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { createHmac } from 'node:crypto';
 import { GooglePlayClient, PlayTokenError } from './google-play.client';
 import { paidUntilFromPlay, PLAY_TIERS, playAccountId, PlayState, readPlay, readRtdn, RtdnPush, smallestTier, tierFor } from './play';
 import { DAY_MS, extendPaidUntil, isPeriod, PERIOD_OPTIONS, PricingConfig, proState, quote, shrinkPaidUntil } from './plans';
@@ -53,12 +54,24 @@ export class BillingService {
    * One free trial per owner: a second shop by the same person starts without one, so
    * closing and re-creating a shop does not reset the clock. Idempotent per shop.
    */
+  /**
+   * One free trial per person: the owner needs a verified phone, and a phone that had a trial
+   * (even on a deleted account) gets none again.
+   */
   async startTrial(shopId: string, ownerId: string, db: Tx | PrismaService = this.prisma): Promise<void> {
+    const owner = await db.user.findUnique({ where: { id: ownerId }, select: { phone: true, phoneVerifiedAt: true } });
     const hadTrial = await db.subscription.count({ where: { shopId: { not: shopId }, shop: { ownerId }, trialEndsAt: { not: null } } });
+    let trial = !hadTrial && !!owner?.phone && !!owner.phoneVerifiedAt;
+    if (trial) {
+      // Keyed hash: the stored value cannot be turned back into a phone number without the server key.
+      const phoneHash = createHmac('sha256', this.config.getOrThrow<string>('JWT_SECRET')).update(`trial:${owner!.phone}`).digest('hex');
+      const claimed = await db.trialClaim.createMany({ data: [{ phoneHash }], skipDuplicates: true });
+      trial = claimed.count === 1;
+    }
     await db.subscription.upsert({
       where: { shopId },
       update: {},
-      create: { shopId, trialEndsAt: hadTrial ? null : new Date(Date.now() + this.trialDays() * DAY_MS) },
+      create: { shopId, trialEndsAt: trial ? new Date(Date.now() + this.trialDays() * DAY_MS) : null },
     });
   }
 
@@ -128,7 +141,9 @@ export class BillingService {
       if (e instanceof PlayTokenError) throw new BadRequestException("Xarid Google Play'da topilmadi");
       throw e;
     }
-    if (state.accountId && state.accountId !== this.playAccountId(shop.id)) throw new ForbiddenException('Bu xarid boshqa sartaroshxonaga tegishli');
+    // The app always sends the shop's account id with a purchase; a token without it (or with
+    // another shop's) is someone else's purchase, even if the token itself leaked to this user.
+    if (state.accountId !== this.playAccountId(shop.id)) throw new ForbiddenException('Bu xarid boshqa sartaroshxonaga tegishli');
     const other = await this.prisma.subscription.findFirst({ where: { googlePurchaseToken: purchaseToken, shopId: { not: shop.id } } });
     if (other) throw new ConflictException('Bu xarid boshqa sartaroshxonaga tegishli');
     await this.syncGoogle(shop.id, purchaseToken, state, userId);

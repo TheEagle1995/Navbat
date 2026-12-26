@@ -1,0 +1,16 @@
+# HTTPS in front of the API. The certificate comes from Let's Encrypt for {$DOMAIN}.
+{$DOMAIN} {
+	encode zstd gzip
+	# Clients cannot set their own X-Forwarded-For: Caddy replaces it with the real address,
+	# which is what the API's rate limits count.
+	reverse_proxy api:3000 {
+		header_up X-Forwarded-For {remote_host}
+	}
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+	request_body {
+		max_size 1MB
+	}
+}

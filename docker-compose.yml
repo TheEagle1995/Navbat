@@ -1,9 +1,18 @@
+# Production: Caddy (HTTPS) → api → Postgres/Redis on a private network. Only ports 80 and 443
+# are published; the database, Redis and the API itself are not reachable from outside.
+#   cp .env.example .env   # fill DOMAIN, POSTGRES_PASSWORD, REDIS_PASSWORD, JWT_SECRET, ...
+#   docker compose up -d --build
 x-app: &app
   build: .
+  restart: unless-stopped
   env_file: .env
   environment:
-    DATABASE_URL: postgresql://navbat:navbat@postgres:5432/navbat?schema=public
-    REDIS_URL: redis://redis:6379
+    NODE_ENV: production
+    AUTH_DEV_ENABLED: "false"
+    # Caddy is the only hop in front of the API.
+    TRUST_PROXY: "1"
+    DATABASE_URL: postgresql://navbat:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/navbat?schema=public
+    REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379
   depends_on:
     redis:
       condition: service_started
@@ -13,9 +22,10 @@ x-app: &app
 services:
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: navbat
-      POSTGRES_PASSWORD: navbat
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: navbat
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
@@ -23,18 +33,19 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-    ports: ["5432:5432"]
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes"]
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}"]
     volumes: [redisdata:/data]
 
   migrate:
     build: .
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://navbat:navbat@postgres:5432/navbat?schema=public
+      NODE_ENV: production
+      DATABASE_URL: postgresql://navbat:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/navbat?schema=public
     command: sh -c "npx prisma migrate deploy && npm run db:overlap"
     depends_on:
       postgres:
@@ -43,12 +54,26 @@ services:
   api:
     <<: *app
     command: ["node", "dist/main.js"]
-    ports: ["3000:3000"]
+    expose: ["3000"]
 
   worker:
     <<: *app
     command: ["node", "dist/worker.js"]
 
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on: [api]
+
 volumes:
   pgdata:
   redisdata:
+  caddydata:
+  caddyconfig:

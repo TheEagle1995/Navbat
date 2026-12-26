@@ -47,6 +47,15 @@ export class OtpService {
       const wait = Math.ceil((RESEND_AFTER_MS - (now - recent[0].createdAt.getTime())) / 1000);
       throw new HttpException({ code: 'OTP_TOO_SOON', message: `Yangi kodni ${wait} soniyadan keyin so'rang`, retryAfterSec: wait }, HttpStatus.TOO_MANY_REQUESTS);
     }
+    // Circuit breaker against SMS pumping (many numbers from many IPs): a fixed SMS budget per
+    // hour for the whole service. The review number does not cost an SMS.
+    if (!this.reviewCode(phone)) {
+      const lastHour = await this.prisma.otpCode.count({ where: { createdAt: { gt: new Date(now - 3600_000) } } });
+      if (lastHour >= this.globalHourlyLimit()) {
+        this.log.warn(`OTP hourly budget reached (${lastHour})`);
+        throw new HttpException({ code: 'OTP_BUSY', message: "Hozir juda ko'p so'rov bor. Bir necha daqiqadan keyin urinib ko'ring yoki Telegram orqali kiring." }, HttpStatus.TOO_MANY_REQUESTS);
+      }
+    }
     if (recent.length >= MAX_SENDS_PER_HOUR) {
       throw new HttpException({ code: 'OTP_LIMIT', message: "Juda ko'p urinish. Bir soatdan keyin qayta urinib ko'ring." }, HttpStatus.TOO_MANY_REQUESTS);
     }
@@ -68,6 +77,11 @@ export class OtpService {
   }
 
   /** Returns the verified phone; throws on a wrong, used or expired code. */
+  private globalHourlyLimit(): number {
+    const n = Number(this.config.get('OTP_MAX_PER_HOUR'));
+    return Number.isInteger(n) && n > 0 ? n : 300;
+  }
+
   private reviewCode(phone: string): string | null {
     const p = this.config.get<string>('PLAY_REVIEW_PHONE');
     const c = this.config.get<string>('PLAY_REVIEW_CODE') ?? '';

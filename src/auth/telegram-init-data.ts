@@ -37,7 +37,8 @@ export function verifyInitData(
   }
 
   const authDate = Number(params.get('auth_date'));
-  if (!Number.isFinite(authDate) || nowMs / 1000 - authDate > maxAgeSec) {
+  const age = nowMs / 1000 - authDate;
+  if (!Number.isFinite(authDate) || age > maxAgeSec || age < -300) {
     throw new UnauthorizedException('initData has expired');
   }
   const rawUser = params.get('user');

@@ -23,7 +23,8 @@ export class TelegramLoginDto {
 export class DevLoginDto {
   @IsString() @Length(9, 20) phone!: string;
   @IsString() @Length(1, 80) name!: string;
-  @IsOptional() @IsEnum(Role) role?: Role;
+  /** Never ADMIN: even a dev server must not mint staff accounts from a form. */
+  @IsOptional() @IsIn(['CLIENT', 'BARBER']) role?: 'CLIENT' | 'BARBER';
 }
 
 export class RefreshDto {
@@ -44,6 +45,13 @@ export class UpdateMeDto {
   @IsOptional() @IsString() @Length(2, 80) name?: string;
   /** App language; reminders, SMS and bot replies use it. */
   @IsOptional() @IsIn(LOCALES) locale?: Locale;
+}
+
+/** ACCESS_TOKEN_TTL like "1h", "30m" or seconds; anything else falls back to one hour. */
+export function accessTtl(v: string | undefined): number | `${number}${'s' | 'm' | 'h' | 'd'}` {
+  if (v && /^\d+$/.test(v)) return Number(v);
+  if (v && /^\d+[smhd]$/.test(v)) return v as `${number}${'s' | 'm' | 'h' | 'd'}`;
+  return '1h';
 }
 
 const ua = (h: Record<string, string | string[] | undefined>) => {
@@ -234,7 +242,8 @@ export class MeController {
       useFactory: (config: ConfigService) => ({
         secret: config.getOrThrow<string>('JWT_SECRET'),
         // Short-lived: role changes and revoked sessions take effect within this window.
-        signOptions: { expiresIn: config.get<string>('ACCESS_TOKEN_TTL') ?? '1h' },
+        signOptions: { expiresIn: accessTtl(config.get<string>('ACCESS_TOKEN_TTL')), algorithm: 'HS256' },
+        verifyOptions: { algorithms: ['HS256'] },
       }),
     }),
   ],

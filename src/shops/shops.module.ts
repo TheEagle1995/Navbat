@@ -20,6 +20,7 @@ import {
 import { Barber, Prisma, Shop } from '@prisma/client';
 import { IsOptional, IsString, Length, Matches, MaxLength } from 'class-validator';
 import { randomInt } from 'node:crypto';
+import { Throttle } from '@nestjs/throttler';
 import { AuthUser, CurrentUser, JwtAuthGuard, Roles, RolesGuard } from '../auth/auth.guard';
 import { AvailabilityModule, AvailabilityService } from '../availability/availability.module';
 import { addDays, dateKeyOf, isDateKey, localMidnightUtc, toLocalMinutes } from '../common/tz';
@@ -346,6 +347,7 @@ export class ShopsController {
     return this.shops.rotateInvite(u.id);
   }
 
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('join')
   join(@CurrentUser() u: AuthUser, @Body() dto: JoinShopDto) {
     return this.shops.join(u.id, dto);

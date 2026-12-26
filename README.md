@@ -12,7 +12,7 @@ NestJS 10 (modular monolith), Prisma 6, PostgreSQL 16, Redis + BullMQ, Telegram 
 ```bash
 cp .env.example .env            # fill TELEGRAM_BOT_TOKEN, set a real JWT_SECRET
 npm ci
-docker compose up -d postgres redis
+docker compose -f docker-compose.dev.yml up -d
 
 # Tables from prisma/migrations (committed), then the overlap constraint
 npx prisma migrate deploy
@@ -23,7 +23,10 @@ npm run start:dev               # API   -> http://localhost:3000  (Swagger: /doc
 npm run build && npm run worker # reminders/notifications worker (separate process)
 ```
 
-Everything in one go (api, worker, postgres, redis): `docker compose up --build`.
+Production (Caddy HTTPS → api, worker, Postgres, Redis; only ports 80/443 open): fill `DOMAIN`,
+`POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `JWT_SECRET` and the rest in `.env`, then `docker compose up -d --build`.
+Local development: `docker compose -f docker-compose.dev.yml up -d` (Postgres/Redis on 127.0.0.1 only),
+`NODE_ENV=development` and `AUTH_DEV_ENABLED=true` in `.env`, then `npm run start:dev`.
 
 Schema changes: edit `schema.prisma`, then `npx prisma migrate dev --name <what>` and commit the new
 folder in `prisma/migrations`. CI fails when the schema is ahead of the migrations and publishes the

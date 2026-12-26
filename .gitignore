@@ -12,3 +12,5 @@ web/android/local.properties
 *.jks
 *.keystore
 keystore.properties
+.local/
+dump.rdb

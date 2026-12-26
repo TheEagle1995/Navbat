@@ -3,6 +3,9 @@ export function validateEnv(env: Record<string, unknown>): Record<string, unknow
   const missing = required.filter((k) => !env[k]);
   if (missing.length) throw new Error(`Missing environment variables: ${missing.join(', ')}`);
   if (String(env.JWT_SECRET).length < 32) throw new Error('JWT_SECRET must be at least 32 characters');
+  if (env.NODE_ENV === 'production' && weakSecret(String(env.JWT_SECRET))) {
+    throw new Error('JWT_SECRET looks like a placeholder: generate one with `openssl rand -base64 48`');
+  }
   if (env.NODE_ENV === 'production' && env.AUTH_DEV_ENABLED === 'true') {
     throw new Error('AUTH_DEV_ENABLED must not be true in production');
   }
@@ -22,6 +25,19 @@ export function validateEnv(env: Record<string, unknown>): Record<string, unknow
     throw new Error('CLICK_MERCHANT_ID and CLICK_SECRET_KEY are required when CLICK_SERVICE_ID is set');
   }
   return env;
+}
+
+/** A copied example value or a low-variety string: anyone could sign tokens with it. */
+export function weakSecret(s: string): boolean {
+  if (/change-?me|replace|example|secret|password|navbat/i.test(s)) return true;
+  return new Set(s).size < 12;
+}
+
+/** Express `trust proxy`: hop count, or off when unset. */
+export function trustProxy(v: string | undefined): number | boolean {
+  if (!v || v === 'false' || v === '0') return false;
+  const n = Number(v);
+  return Number.isInteger(n) && n > 0 ? n : false;
 }
 
 export function redisConnection(url: string) {

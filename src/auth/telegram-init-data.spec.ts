@@ -30,6 +30,11 @@ describe('verifyInitData', () => {
     expect(() => verifyInitData(old, TOKEN, { nowMs: now })).toThrow(/expired/);
   });
 
+  it('rejects data dated in the future', () => {
+    const ahead = signInitData(fields(Math.floor(now / 1000) + 3600), TOKEN);
+    expect(() => verifyInitData(ahead, TOKEN, { nowMs: now })).toThrow(/expired/);
+  });
+
   it('rejects missing hash', () => {
     expect(() => verifyInitData('auth_date=1&user=%7B%7D', TOKEN, { nowMs: now })).toThrow(/hash/);
   });
