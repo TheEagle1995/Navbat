@@ -19,6 +19,7 @@ import {
 } from './api';
 import { formatPhone, validPhone } from './lib';
 import { initTelegram } from './telegram';
+import { openExternal } from './account';
 import { t, tk, useLang } from './i18n';
 import { LangSelect, ThemeSelect } from './lang';
 
@@ -140,7 +141,7 @@ function DemoHint({ onPick }: { onPick: (phone: string) => void }) {
 }
 
 type Purpose = 'login' | 'register';
-type Step = 'welcome' | 'back' | 'register' | 'login' | 'code' | 'dev';
+type Step = 'welcome' | 'back' | 'register' | 'login' | 'code' | 'tg' | 'dev';
 type Kind = 'client' | 'barber';
 
 function KindPicker({ kind, onChange }: { kind: Kind; onChange: (k: Kind) => void }) {
@@ -190,6 +191,12 @@ function SignIn({
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(0);
   const sent = useRef('');
+  const [methods, setMethods] = useState<{ telegram: boolean; sms: boolean }>({ telegram: false, sms: true });
+  const [tg, setTg] = useState<{ id: string; url: string } | null>(null);
+
+  useEffect(() => {
+    api.auth.methods().then(setMethods).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -237,6 +244,23 @@ function SignIn({
       else onDone(r);
     });
 
+  /** Free sign-in: the bot sends the code to whoever opens the link. */
+  const startTelegram = () =>
+    run(async () => {
+      const r = await api.auth.telegramLoginStart();
+      setTg({ id: r.id, url: r.url });
+      setCode('');
+      setStep('tg');
+      openExternal(r.url);
+    });
+
+  const verifyTelegram = (c: string) =>
+    run(async () => {
+      const r = await api.auth.telegramLoginVerify(tg!.id, c);
+      if (r.isNew || r.user.name === PLACEHOLDER_NAME) onNew(r);
+      else onDone(r);
+    });
+
   const canRegister = name.trim().length >= 2 && validPhone(phone);
 
   /** A wrong-door error offers the right door, keeping what was typed. */
@@ -259,10 +283,19 @@ function SignIn({
           <h1 className="display auth-h">{t("Sartaroshga navbat, bir necha bosishda")}</h1>
           <p className="muted auth-sub">{t("Mijozlar bo'sh vaqtni ko'rib yoziladi, sartaroshlar kunini bir ekranda rejalashtiradi.")}</p>
           {notice && <p className="note-box" role="status">{notice}</p>}
+          {errorBox}
           <div className="stack">
-            <button type="button" className="cta center" onClick={() => go('register')}>{t("Ro'yxatdan o'tish")}</button>
-            <button type="button" className="cta ghost center" onClick={() => go('login')}>{t("Hisobim bor, kirish")}</button>
+            {methods.telegram && (
+              <button type="button" className="cta center" disabled={busy} onClick={startTelegram}>{t("Telegram orqali kirish")}</button>
+            )}
+            <button type="button" className={methods.telegram ? 'cta ghost center' : 'cta center'} onClick={() => go('register')}>
+              {methods.telegram ? t("Telefon raqam bilan ro'yxatdan o'tish") : t("Ro'yxatdan o'tish")}
+            </button>
+            <button type="button" className="cta ghost center" onClick={() => go('login')}>
+              {methods.telegram ? t("Telefon raqam bilan kirish") : t("Hisobim bor, kirish")}
+            </button>
           </div>
+          {methods.telegram && <p className="muted small auth-note">{t("Telegram orqali kirish bepul va tez: bot sizga kod yuboradi.")}</p>}
           {DEMO && <DemoHint onPick={(p) => { setPhone(p); go('login'); }} />}
           {!DEMO && import.meta.env.VITE_DEV_LOGIN === 'true' && (
             <button type="button" className="mini" style={{ marginTop: 14 }} onClick={() => go('dev')}>{t("Dev kirish")}</button>
@@ -280,6 +313,7 @@ function SignIn({
           {errorBox}
           <div className="stack">
             <button type="button" className="cta center" disabled={busy} onClick={() => send(remembered.phone, 'login')}>{t("Kirish")}</button>
+            {methods.telegram && <button type="button" className="cta ghost center" disabled={busy} onClick={startTelegram}>{t("Telegram orqali kirish")}</button>}
             <button type="button" className="cta ghost center" onClick={() => { onForget(); setPhone(''); go('welcome'); }}>{t("Boshqa hisob")}</button>
           </div>
         </>
@@ -371,6 +405,35 @@ function SignIn({
             <button type="button" className="mini" onClick={() => go(purpose === 'register' ? 'register' : remembered && sent.current === remembered.phone ? 'back' : 'login')}>
               {t("Orqaga")}
             </button>
+          </div>
+        </>
+      )}
+
+      {step === 'tg' && tg && (
+        <>
+          <h1 className="display auth-h">{t("Telegram'dagi kod")}</h1>
+          <p className="muted auth-sub">{t("Telegram'da Navbat boti ochildi. «Start» ni bosing, bot yuborgan 6 xonali kodni shu yerga kiriting.")}</p>
+          <label className="fld">
+            <span>{t("Kod")}</span>
+            <input
+              className="code-in"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={code}
+              autoFocus
+              onChange={(e) => {
+                const v = e.target.value.replace(/\D/g, '').slice(0, 6);
+                setCode(v);
+                if (v.length === 6 && !busy) verifyTelegram(v);
+              }}
+            />
+          </label>
+          {errorBox}
+          <button type="button" className="cta center" disabled={busy || code.length !== 6} onClick={() => verifyTelegram(code)}>{t("Kirish")}</button>
+          <div className="auth-links">
+            <button type="button" className="mini" onClick={() => openExternal(tg.url)}>{t("Botni qayta ochish")}</button>
+            <button type="button" className="mini" onClick={() => go(remembered ? 'back' : 'welcome')}>{t("Orqaga")}</button>
           </div>
         </>
       )}

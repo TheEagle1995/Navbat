@@ -1,5 +1,7 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  // native: dev machines, Docker, CI; rhel-openssl-3.0.x: Vercel functions.
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
@@ -411,4 +413,37 @@ model Payment {
 model TrialClaim {
   phoneHash String   @id @db.Char(64)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+/// Background jobs when there is no Redis (serverless hosting): POST /internal/tick runs the
+/// due ones every minute. id = the caller's job id (dedupe) or a random one.
+model Job {
+  id          String    @id @db.VarChar(120)
+  name        String    @db.VarChar(40)
+  data        Json
+  runAt       DateTime  @db.Timestamptz(3)
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3)
+  backoffMs   Int       @default(15000)
+  lockedUntil DateTime? @db.Timestamptz(3)
+  lastError   String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([runAt])
+}
+
+/// Sign-in through the Telegram bot (free alternative to SMS): the app gets the id, the bot
+/// sends a 6-digit code to whoever opens t.me/<bot>?start=login_<id>.
+model TelegramLogin {
+  id         String    @id @db.VarChar(32)
+  telegramId BigInt?
+  from       Json?
+  codeHash   String?   @db.Char(64)
+  codesSent  Int       @default(0)
+  attempts   Int       @default(0)
+  expiresAt  DateTime  @db.Timestamptz(3)
+  usedAt     DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([expiresAt])
 }

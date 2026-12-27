@@ -9,7 +9,7 @@ export const LINK_START_PREFIX = 'link_';
 /**
  * Telegram is a notification channel for the app account, not a way to sign in:
  * 1. the signed-in app asks for a link and opens t.me/<bot>?start=link_<id>;
- * 2. the user taps Start; the bot attaches that Telegram account to the app user;
+ * 2. the user taps Start, sees which account it is and taps "Ulash"; the bot attaches it;
  * 3. the app re-reads /me when it comes back to the foreground.
  * Links are single-use and short-lived; the id is a random UUID.
  */
@@ -28,7 +28,15 @@ export class TelegramLinkService {
     return { url: `https://t.me/${bot}?start=${LINK_START_PREFIX}${row.id}`, expiresAt: row.expiresAt };
   }
 
-  /** Called by the bot on /start link_<id>. null: the link is unknown, used or expired. */
+  /** Who the link would attach to (shown in the bot before confirming). null: unknown, used or expired. */
+  async peek(linkId: string): Promise<{ name: string; phone: string | null } | null> {
+    if (!/^[0-9a-f-]{36}$/i.test(linkId)) return null;
+    const row = await this.prisma.telegramLink.findUnique({ where: { id: linkId }, include: { user: { select: { name: true, phone: true } } } });
+    if (!row || row.usedAt || row.expiresAt <= new Date()) return null;
+    return { name: row.user.name, phone: row.user.phone };
+  }
+
+  /** Called by the bot when the user confirms the link. null: the link is unknown, used or expired. */
   async consume(linkId: string, from: TelegramFrom): Promise<LinkTelegramResult | null> {
     if (!/^[0-9a-f-]{36}$/i.test(linkId)) return null;
     const row = await this.prisma.telegramLink.findUnique({ where: { id: linkId } });

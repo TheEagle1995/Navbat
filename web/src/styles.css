@@ -607,3 +607,4 @@ button.scard:active { transform: scale(0.995); }
 .linkish { padding: 6px 0; background: none; color: var(--mute); font: inherit; font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .linkish.danger { color: var(--red); }
 .account-legal { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 10px 0 2px; border-top: 1px solid var(--line); }
+.auth-note { margin: 14px 0 0; text-align: center; }

@@ -629,6 +629,17 @@ const ru: Dict = {
   "Obuna rejasidagi ustalar soni to'lgan. Egasidan rejani kattaroq jamoaga o'tkazishni so'rang.": "В плане подписки закончились места для мастеров. Попросите владельца перейти на план для большей команды.",
   "Hisob topilmadi. Qayta kiring.": "Аккаунт не найден. Войдите снова.",
   "Hozir juda ko'p so'rov bor. Bir necha daqiqadan keyin urinib ko'ring yoki Telegram orqali kiring.": "Сейчас слишком много запросов. Попробуйте через несколько минут или войдите через Telegram.",
+  "Telegram orqali kirish": "Войти через Telegram",
+  "Telefon raqam bilan ro'yxatdan o'tish": "Регистрация по номеру телефона",
+  "Telefon raqam bilan kirish": "Войти по номеру телефона",
+  "Telegram orqali kirish bepul va tez: bot sizga kod yuboradi.": "Вход через Telegram бесплатный и быстрый: бот пришлёт вам код.",
+  "Telegram'dagi kod": "Код из Telegram",
+  "Telegram'da Navbat boti ochildi. «Start» ni bosing, bot yuborgan 6 xonali kodni shu yerga kiriting.": "В Telegram открылся бот Navbat. Нажмите «Start» и введите здесь 6-значный код от бота.",
+  "Botni qayta ochish": "Открыть бота снова",
+  "Kod noto'g'ri yoki muddati o'tgan. Botdagi oxirgi kodni kiriting.": "Код неверный или устарел. Введите последний код от бота.",
+  "Urinishlar ko'p bo'ldi. Botdan yangi kod oling.": "Слишком много попыток. Получите новый код в боте.",
+  "SMS kod hozircha ishlamaydi. Telegram orqali kiring.": "SMS-коды пока не работают. Войдите через Telegram.",
+  "Telegram bot sozlanmagan (TELEGRAM_BOT_USERNAME)": "Telegram-бот не настроен (TELEGRAM_BOT_USERNAME)",
 };
 
 export default ru;

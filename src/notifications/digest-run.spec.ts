@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { NotificationsProcessor } from './notifications.processor';
+import { NotificationJobs } from './notification-jobs';
 
 function setup(claims: number[]) {
   const sent: string[] = [];
@@ -13,7 +13,7 @@ function setup(claims: number[]) {
     booking: { findMany: vi.fn(async () => []) },
   };
   const telegram = { sendMessage: vi.fn(async (_c: unknown, text: string) => void sent.push(text)) };
-  const p = new NotificationsProcessor(prisma as never, telegram as never, {} as never, {} as never, { get: () => undefined } as never);
+  const p = new NotificationJobs(prisma as never, telegram as never, {} as never, {} as never, { get: () => undefined } as never);
   return { p, prisma, sent };
 }
 

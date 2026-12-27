@@ -1,7 +1,7 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Queue } from 'bullmq';
-import { NOTIFICATIONS_QUEUE } from './notifications.service';
+import { NOTIFICATIONS_QUEUE } from '../jobs/bull-job-queue';
 
 /** Worker only: a repeating job that sends the barbers' morning summaries when they are due. */
 @Injectable()

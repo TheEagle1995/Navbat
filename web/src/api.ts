@@ -407,6 +407,12 @@ export const api = {
       req<{ sent: true; retryAfterSec: number; devCode?: string }>('POST', '/auth/otp/send', { phone, purpose }),
     otpVerify: (phone: string, code: string, name?: string) =>
       req<AuthResult & { isNew?: boolean }>('POST', '/auth/otp/verify', { phone, code, name }),
+    /** Which sign-in methods the server offers (SMS needs a paid provider; Telegram is free). */
+    methods: () => req<{ telegram: boolean; sms: boolean }>('GET', '/auth/methods'),
+    /** Free sign-in: opens the bot, which sends a 6-digit code. */
+    telegramLoginStart: () => req<{ id: string; url: string; expiresAt: string }>('POST', '/auth/telegram-login'),
+    telegramLoginVerify: (id: string, code: string) =>
+      req<AuthResult & { isNew?: boolean }>('POST', '/auth/telegram-login/verify', { id, code }),
   },
   me: () => req<Me>('GET', '/me'),
   updateMe: (b: { name?: string; locale?: Lang }) => req<Me>('PATCH', '/me', b),

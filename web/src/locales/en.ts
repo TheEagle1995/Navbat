@@ -629,6 +629,17 @@ const en: Dict = {
   "Obuna rejasidagi ustalar soni to'lgan. Egasidan rejani kattaroq jamoaga o'tkazishni so'rang.": "The plan has no free barber seats left. Ask the owner to move to a plan for a bigger team.",
   "Hisob topilmadi. Qayta kiring.": "Account not found. Sign in again.",
   "Hozir juda ko'p so'rov bor. Bir necha daqiqadan keyin urinib ko'ring yoki Telegram orqali kiring.": "Too many requests right now. Try again in a few minutes or sign in with Telegram.",
+  "Telegram orqali kirish": "Sign in with Telegram",
+  "Telefon raqam bilan ro'yxatdan o'tish": "Sign up with a phone number",
+  "Telefon raqam bilan kirish": "Sign in with a phone number",
+  "Telegram orqali kirish bepul va tez: bot sizga kod yuboradi.": "Signing in with Telegram is free and quick: the bot sends you a code.",
+  "Telegram'dagi kod": "Code from Telegram",
+  "Telegram'da Navbat boti ochildi. «Start» ni bosing, bot yuborgan 6 xonali kodni shu yerga kiriting.": "The Navbat bot opened in Telegram. Tap “Start” and enter the 6-digit code the bot sends you here.",
+  "Botni qayta ochish": "Open the bot again",
+  "Kod noto'g'ri yoki muddati o'tgan. Botdagi oxirgi kodni kiriting.": "The code is wrong or expired. Enter the latest code from the bot.",
+  "Urinishlar ko'p bo'ldi. Botdan yangi kod oling.": "Too many tries. Get a new code from the bot.",
+  "SMS kod hozircha ishlamaydi. Telegram orqali kiring.": "SMS codes are not available yet. Sign in with Telegram.",
+  "Telegram bot sozlanmagan (TELEGRAM_BOT_USERNAME)": "The Telegram bot is not configured (TELEGRAM_BOT_USERNAME)",
 };
 
 export default en;

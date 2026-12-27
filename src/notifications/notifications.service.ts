@@ -1,7 +1,6 @@
-import { InjectQueue } from '@nestjs/bullmq';
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Queue } from 'bullmq';
+import { JOB_QUEUE, JobQueue } from '../jobs/job-queue';
 import { NotificationChannel, NotificationType, Prisma } from '@prisma/client';
 import { addDays, dateKeyOf } from '../common/tz';
 import { PrismaService } from '../prisma/prisma.service';
@@ -9,7 +8,7 @@ import { barberNotice } from './messages';
 import { normLocale } from '../i18n/i18n';
 import { smsAllowed, smsLimitsFrom } from './sms-policy';
 
-export const NOTIFICATIONS_QUEUE = 'notifications';
+export { NOTIFICATIONS_QUEUE } from '../jobs/bull-job-queue';
 const HOUR = 3600_000;
 
 type BookingForNotify = Prisma.BookingGetPayload<{
@@ -22,7 +21,7 @@ export class NotificationsService {
 
   constructor(
     private readonly prisma: PrismaService,
-    @InjectQueue(NOTIFICATIONS_QUEUE) private readonly queue: Queue,
+    @Inject(JOB_QUEUE) private readonly queue: JobQueue,
     private readonly config: ConfigService,
   ) {}
 
@@ -73,11 +72,9 @@ export class NotificationsService {
       { notificationId: row.id },
       {
         jobId: row.id,
-        delay: Math.max(0, at.getTime() - Date.now()),
+        delayMs: Math.max(0, at.getTime() - Date.now()),
         attempts: 5,
-        backoff: { type: 'exponential', delay: 30_000 },
-        removeOnComplete: 1000,
-        removeOnFail: 5000,
+        backoffMs: 30_000,
       },
     );
   }
@@ -101,7 +98,7 @@ export class NotificationsService {
   /** Drops pending jobs and clears reminder history so a new time starts from scratch. */
   private async reset(bookingId: string, types: NotificationType[]): Promise<void> {
     const rows = await this.prisma.notification.findMany({ where: { bookingId, type: { in: types } } });
-    await Promise.all(rows.map((r) => this.queue.remove(r.id).catch(() => 0)));
+    await Promise.all(rows.map((r) => this.queue.remove(r.id).catch(() => undefined)));
     await this.prisma.notification.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
   }
 
@@ -145,7 +142,7 @@ export class NotificationsService {
         await this.queue.add(
           'waitlist-check',
           { barberId, dateKey },
-          { jobId: `wl-${barberId}-${dateKey}`, delay: 5_000, attempts: 3, backoff: { type: 'exponential', delay: 10_000 }, removeOnComplete: true, removeOnFail: 500 },
+          { jobId: `wl-${barberId}-${dateKey}`, delayMs: 5_000, attempts: 3, backoffMs: 10_000 },
         );
       } catch (e) {
         this.log.error(`onSlotFreed(${barberId}, ${dateKey}) failed: ${(e as Error).message}`);
@@ -155,7 +152,7 @@ export class NotificationsService {
 
   /** Free-form text to a barber's Telegram (the morning summary sent on request). */
   async sendBarberText(chatId: bigint, text: string): Promise<void> {
-    await this.queue.add('barber-notice', { chatId: chatId.toString(), text }, { attempts: 3, backoff: { type: 'exponential', delay: 15_000 }, removeOnComplete: 500, removeOnFail: 2000 });
+    await this.queue.add('barber-notice', { chatId: chatId.toString(), text }, { attempts: 3, backoffMs: 15_000 });
   }
 
   /** Barber notices are not stored in Notification (that table is per customer); they are fire-and-retry jobs. */
@@ -166,7 +163,7 @@ export class NotificationsService {
     await this.queue.add(
       'barber-notice',
       { chatId: chatId.toString(), text: barberNotice(kind, b.customer.name, b.startsAt, b.service.name, normLocale(b.barber.user.locale)) },
-      { attempts: 3, backoff: { type: 'exponential', delay: 15_000 }, removeOnComplete: 500, removeOnFail: 2000 },
+      { attempts: 3, backoffMs: 15_000 },
     );
   }
 }

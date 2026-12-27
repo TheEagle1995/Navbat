@@ -4,17 +4,23 @@ import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { Throttle } from '@nestjs/throttler';
 import { Role, User } from '@prisma/client';
-import { IsEnum, IsIn, IsOptional, IsString, Length, MaxLength } from 'class-validator';
+import { IsEnum, IsIn, IsOptional, IsString, Length, Matches, MaxLength } from 'class-validator';
 import { normalizePhone } from '../common/phone';
 import { PrismaService } from '../prisma/prisma.service';
 import { SmsService } from '../notifications/sms.service';
-import { AccountsService, PLACEHOLDER_NAME } from './accounts.service';
+import { AccountsService, PLACEHOLDER_NAME, TelegramFrom } from './accounts.service';
+import { TelegramLoginService } from './telegram-login.service';
 import { AuthUser, CurrentUser, JwtAuthGuard } from './auth.guard';
 import { TelegramLinkService } from './telegram-link.service';
 import { OtpService } from './otp.service';
 import { SessionsService } from './sessions.service';
 import { verifyInitData } from './telegram-init-data';
 import { Locale, LOCALES, normLocale } from '../i18n/i18n';
+
+export class TelegramCodeDto {
+  @Matches(/^[A-Za-z0-9_-]{24}$/) id!: string;
+  @Matches(/^\d{6}$/) code!: string;
+}
 
 export class TelegramLoginDto {
   @IsString() @MaxLength(4096) initData!: string;
@@ -73,6 +79,13 @@ export class AuthService {
     return this.issue(await this.accounts.findOrCreateByTelegram(tg), userAgent);
   }
 
+  /** Code from the bot (TelegramLoginService). `isNew`: first sign-in, the app runs onboarding. */
+  async loginWithTelegramCode(from: TelegramFrom, userAgent?: string) {
+    const existed = await this.prisma.user.findUnique({ where: { telegramId: BigInt(from.id) }, select: { name: true } });
+    const user = await this.accounts.findOrCreateByTelegram(from);
+    return { ...(await this.issue(user, userAgent)), isNew: !existed || existed.name === PLACEHOLDER_NAME };
+  }
+
   /**
    * Checked before an SMS is spent: "Kirish" for a number with no account, or
    * "Ro'yxatdan o'tish" for one that already has an account, is answered right away.
@@ -126,12 +139,33 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly sessions: SessionsService,
     private readonly otp: OtpService,
+    private readonly tgLogin: TelegramLoginService,
+    private readonly config: ConfigService,
   ) {}
 
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('telegram')
   telegram(@Body() dto: TelegramLoginDto, @Headers() h: Record<string, string>) {
     return this.auth.loginWithTelegram(dto.initData, ua(h));
+  }
+
+  /** Free sign-in: the bot sends the code (see TelegramLoginService). */
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('telegram-login')
+  telegramLoginStart() {
+    return this.tgLogin.start();
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('telegram-login/verify')
+  async telegramLoginVerify(@Body() dto: TelegramCodeDto, @Headers() h: Record<string, string>) {
+    return this.auth.loginWithTelegramCode(await this.tgLogin.verify(dto.id, dto.code), ua(h));
+  }
+
+  /** Which sign-in methods this server offers, so the app shows only the ones that work. */
+  @Get('methods')
+  methods() {
+    return { telegram: !!this.config.get<string>('TELEGRAM_BOT_USERNAME'), sms: this.otp.smsEnabled() };
   }
 
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
@@ -248,7 +282,7 @@ export class MeController {
     }),
   ],
   controllers: [AuthController, MeController],
-  providers: [AuthService, SessionsService, AccountsService, AccountDeletionService, OtpService, TelegramLinkService, SmsService],
-  exports: [AuthService, AccountsService, TelegramLinkService, SessionsService],
+  providers: [AuthService, SessionsService, AccountsService, AccountDeletionService, OtpService, TelegramLinkService, TelegramLoginService, SmsService],
+  exports: [AuthService, AccountsService, TelegramLinkService, TelegramLoginService, SessionsService],
 })
 export class AuthModule {}

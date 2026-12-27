@@ -26,6 +26,11 @@ export class SmsService {
     return value;
   }
 
+  /** An SMS provider is configured. Without one, sign-in goes through the Telegram bot. */
+  enabled(): boolean {
+    return !!this.config.get<string>('ESKIZ_EMAIL') && !!this.config.get<string>('ESKIZ_PASSWORD');
+  }
+
   async send(phone: string, text: string): Promise<void> {
     const token = await this.getToken();
     const res = await fetch('https://notify.eskiz.uz/api/message/sms/send', {

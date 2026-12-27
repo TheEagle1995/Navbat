@@ -53,6 +53,7 @@ describe('OtpService', () => {
     const prisma = fakePrisma('otpCode');
     let sent = '';
     const sms = {
+      enabled: () => true,
       send: vi.fn(async (_phone: string, text: string) => {
         sent = text.match(/\d{6}/)![0];
         if (smsFails) throw new Error('no sms');

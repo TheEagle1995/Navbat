@@ -58,6 +58,12 @@ const ru: Table = {
   "Ilovadagi hisobingiz bilan birlashtirildi.": "Объединено с вашим аккаунтом в приложении.",
   "{n} ta sartaroshdagi tarixingiz hisobingizga ulandi.": "История у барберов ({n}) привязана к вашему аккаунту.",
   "Endi navbat olishingiz mumkin.": "Теперь можно записываться.",
+  "Bu kirish uchun kodlar ko'p so'raldi. Ilovada \"Telegram orqali kirish\" ni qayta bosing.": "Для этого входа запрошено слишком много кодов. Нажмите «Войти через Telegram» в приложении ещё раз.",
+  "Bu kirish havolasi eskirgan yoki ishlatilgan. Ilovada \"Telegram orqali kirish\" ni qayta bosing.": "Эта ссылка для входа устарела или уже использована. Нажмите «Войти через Telegram» в приложении ещё раз.",
+  "Navbat ilovasiga kirish kodi: {code}": "Код для входа в Navbat: {code}",
+  "Kodni faqat ilovaga kiriting va hech kimga bermang. Navbat xodimlari uni hech qachon so'ramaydi. Agar kirishni siz boshlamagan bo'lsangiz, bu xabarni e'tiborsiz qoldiring.": "Вводите код только в приложении и никому его не сообщайте. Сотрудники Navbat никогда его не спрашивают. Если вход начали не вы, просто проигнорируйте это сообщение.",
+  "Shu Telegram'ni Navbat hisobiga ulaysizmi: {who}? Agar bu sizning hisobingiz bo'lmasa, ulamang.": "Подключить этот Telegram к аккаунту Navbat: {who}? Если это не ваш аккаунт, не подключайте.",
+  "Ulash": "Подключить",
 };
 const en: Table = {
   'Navbat tasdiqlandi.': 'Booking confirmed.',
@@ -98,6 +104,12 @@ const en: Table = {
   "Ilovadagi hisobingiz bilan birlashtirildi.": "Merged with your app account.",
   "{n} ta sartaroshdagi tarixingiz hisobingizga ulandi.": "Your history with {n} barber(s) is now linked to your account.",
   "Endi navbat olishingiz mumkin.": "You can book now.",
+  "Bu kirish uchun kodlar ko'p so'raldi. Ilovada \"Telegram orqali kirish\" ni qayta bosing.": "Too many codes were requested for this sign-in. Tap “Sign in with Telegram” in the app again.",
+  "Bu kirish havolasi eskirgan yoki ishlatilgan. Ilovada \"Telegram orqali kirish\" ni qayta bosing.": "This sign-in link has expired or was already used. Tap “Sign in with Telegram” in the app again.",
+  "Navbat ilovasiga kirish kodi: {code}": "Your Navbat sign-in code: {code}",
+  "Kodni faqat ilovaga kiriting va hech kimga bermang. Navbat xodimlari uni hech qachon so'ramaydi. Agar kirishni siz boshlamagan bo'lsangiz, bu xabarni e'tiborsiz qoldiring.": "Enter it only in the app and never share it. Navbat staff will never ask for it. If you did not start this sign-in, ignore this message.",
+  "Shu Telegram'ni Navbat hisobiga ulaysizmi: {who}? Agar bu sizning hisobingiz bo'lmasa, ulamang.": "Connect this Telegram to the Navbat account {who}? If it is not your account, do not connect it.",
+  "Ulash": "Connect",
 };
 
 const MONTHS: Record<Locale, string[]> = {

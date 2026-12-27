@@ -12,6 +12,7 @@ import { AvailabilityModule } from './availability/availability.module';
 import { BarbersModule } from './barbers/barbers.module';
 import { BookingsModule } from './bookings/bookings.module';
 import { redisConnection, validateEnv } from './config/env';
+import { useRedis } from './jobs/job-queue';
 import { CustomersModule } from './customers/customers.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -34,10 +35,15 @@ export class HealthController {
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
-    BullModule.forRootAsync({
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({ connection: redisConnection(config.getOrThrow<string>('REDIS_URL')) }),
-    }),
+    // Redis is optional: without it, background jobs run from Postgres (see NotificationsModule).
+    ...(useRedis()
+      ? [
+          BullModule.forRootAsync({
+            inject: [ConfigService],
+            useFactory: (config: ConfigService) => ({ connection: redisConnection(config.getOrThrow<string>('REDIS_URL')) }),
+          }),
+        ]
+      : []),
     PrismaModule,
     AuthModule,
     AvailabilityModule,

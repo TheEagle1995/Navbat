@@ -1,5 +1,5 @@
 export function validateEnv(env: Record<string, unknown>): Record<string, unknown> {
-  const required = ['DATABASE_URL', 'REDIS_URL', 'JWT_SECRET', 'TELEGRAM_BOT_TOKEN'];
+  const required = ['DATABASE_URL', 'JWT_SECRET', 'TELEGRAM_BOT_TOKEN'];
   const missing = required.filter((k) => !env[k]);
   if (missing.length) throw new Error(`Missing environment variables: ${missing.join(', ')}`);
   if (String(env.JWT_SECRET).length < 32) throw new Error('JWT_SECRET must be at least 32 characters');
@@ -17,6 +17,9 @@ export function validateEnv(env: Record<string, unknown>): Record<string, unknow
   }
   if (env.NODE_ENV === 'production' && env.GOOGLE_PLAY_SERVICE_ACCOUNT && String(env.GOOGLE_RTDN_TOKEN ?? '').length < 16) {
     throw new Error('GOOGLE_RTDN_TOKEN (16+ chars) is required when GOOGLE_PLAY_SERVICE_ACCOUNT is set');
+  }
+  if (env.NODE_ENV === 'production' && !env.REDIS_URL && String(env.CRON_SECRET ?? '').length < 16) {
+    throw new Error('Without REDIS_URL, background jobs run on POST /internal/tick: set CRON_SECRET (16+ chars)');
   }
   if (env.PLAY_REVIEW_PHONE && !/^\d{6}$/.test(String(env.PLAY_REVIEW_CODE ?? ''))) {
     throw new Error('PLAY_REVIEW_CODE must be 6 digits when PLAY_REVIEW_PHONE is set');

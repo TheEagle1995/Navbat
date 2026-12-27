@@ -479,6 +479,7 @@ function route(d: Db, method: string, path: string, q: URLSearchParams, body: Bo
     return { token: u.id, user: sessionUser(u) };
   }
   if (method === 'POST' && path === '/auth/telegram') fail(400, 'Demo rejimida Telegram orqali kirish yo\'q');
+  if (method === 'GET' && path === '/auth/methods') return { telegram: false, sms: true };
 
   /* ----- SMS sign-in (demo: the code is always 123456, nothing is sent) ----- */
   const session = (u: User, isNew?: boolean) => ({ token: u.id, refreshToken: `demo-rt-${u.id}`, user: sessionUser(u), ...(isNew !== undefined ? { isNew } : {}) });

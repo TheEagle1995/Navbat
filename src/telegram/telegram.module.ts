@@ -6,6 +6,7 @@ import { normalizePhone } from '../common/phone';
 import { AccountsService, TelegramFrom } from '../auth/accounts.service';
 import { AuthModule } from '../auth/auth.module';
 import { LINK_START_PREFIX, TelegramLinkService } from '../auth/telegram-link.service';
+import { LOGIN_START_PREFIX, TelegramLoginService } from '../auth/telegram-login.service';
 import { TelegramService } from './telegram.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { Locale, normLocale, tr } from '../i18n/i18n';
@@ -16,6 +17,18 @@ interface TgMessage {
   text?: string;
   contact?: { phone_number: string; user_id?: number };
 }
+
+interface TgCallback {
+  id: string;
+  from: TelegramFrom;
+  data?: string;
+  message?: { chat: { id: number; type?: string } };
+}
+
+const LINK_CONFIRM = 'lk:';
+
+/** +998 90 *** ** 67 */
+const maskPhone = (p: string | null) => (p && p.length >= 13 ? `${p.slice(0, 4)} ${p.slice(4, 6)} *** ** ${p.slice(-2)}` : null);
 
 const contactKeyboard = (l: Locale) => ({
   keyboard: [[{ text: tr(l, 'Raqamni yuborish'), request_contact: true }]],
@@ -46,6 +59,7 @@ export class TelegramController {
     private readonly config: ConfigService,
     private readonly accounts: AccountsService,
     private readonly links: TelegramLinkService,
+    private readonly logins: TelegramLoginService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -57,13 +71,22 @@ export class TelegramController {
 
   @Post('webhook')
   @HttpCode(200)
-  async webhook(@Headers('x-telegram-bot-api-secret-token') secret: string | undefined, @Body() update: { message?: TgMessage } | undefined) {
+  async webhook(@Headers('x-telegram-bot-api-secret-token') secret: string | undefined, @Body() update: { message?: TgMessage; callback_query?: TgCallback } | undefined) {
     const expected = this.config.get<string>('TELEGRAM_WEBHOOK_SECRET');
     if (!expected) throw new ServiceUnavailableException('TELEGRAM_WEBHOOK_SECRET is not set');
     const a = Buffer.from(secret ?? '');
     const b = Buffer.from(expected);
     if (a.length !== b.length || !timingSafeEqual(a, b)) throw new UnauthorizedException();
 
+    const cb = update?.callback_query;
+    if (cb) {
+      try {
+        await this.onCallback(cb);
+      } catch (e) {
+        this.log.error(`callback handling failed: ${(e as Error).message}`);
+      }
+      return { ok: true };
+    }
     const msg = update?.message;
     // Private chats only: a contact or /start in a group must not sign anyone in.
     if (!msg?.from || (msg.chat.type && msg.chat.type !== 'private')) return { ok: true };
@@ -79,6 +102,7 @@ export class TelegramController {
   private async onStart(msg: TgMessage) {
     const param = msg.text!.split(/\s+/)[1] ?? '';
     if (param.startsWith(LINK_START_PREFIX)) return this.onLink(msg, param.slice(LINK_START_PREFIX.length));
+    if (param.startsWith(LOGIN_START_PREFIX)) return this.onLogin(msg, param.slice(LOGIN_START_PREFIX.length));
     const l = await this.locale(msg.from!);
 
     const appUrl = this.config.get<string>('APP_DOWNLOAD_URL');
@@ -94,10 +118,56 @@ export class TelegramController {
     }
   }
 
-  /** The signed-in app user tapped "Telegram'ni ulash". */
-  private async onLink(msg: TgMessage, linkId: string) {
-    const r = await this.links.consume(linkId, msg.from!);
+  /** The app's "Telegram orqali kirish": send this Telegram user a sign-in code. */
+  private async onLogin(msg: TgMessage, id: string) {
     const l = await this.locale(msg.from!);
+    const r = await this.logins.issueCode(id, msg.from!);
+    if (!r.ok) {
+      const text =
+        r.reason === 'LIMIT'
+          ? "Bu kirish uchun kodlar ko'p so'raldi. Ilovada \"Telegram orqali kirish\" ni qayta bosing."
+          : "Bu kirish havolasi eskirgan yoki ishlatilgan. Ilovada \"Telegram orqali kirish\" ni qayta bosing.";
+      await this.tg.sendMessage(msg.chat.id, tr(l, text));
+      return;
+    }
+    await this.tg.sendMessage(
+      msg.chat.id,
+      tr(l, 'Navbat ilovasiga kirish kodi: {code}', { code: r.code }) +
+        '\n\n' +
+        tr(l, "Kodni faqat ilovaga kiriting va hech kimga bermang. Navbat xodimlari uni hech qachon so'ramaydi. Agar kirishni siz boshlamagan bo'lsangiz, bu xabarni e'tiborsiz qoldiring."),
+      { protect_content: true },
+    );
+  }
+
+  /**
+   * The signed-in app user tapped "Telegram'ni ulash". The bot asks to confirm first, naming the
+   * account: a link someone else made must not quietly attach your Telegram to their account.
+   */
+  private async onLink(msg: TgMessage, linkId: string) {
+    const l = await this.locale(msg.from!);
+    const peek = await this.links.peek(linkId);
+    if (!peek) {
+      await this.tg.sendMessage(msg.chat.id, tr(l, "Bu havola eskirgan yoki ishlatilgan. Ilovada \"Telegram'ni ulash\" ni qayta bosing."));
+      return;
+    }
+    const who = [peek.name, maskPhone(peek.phone)].filter(Boolean).join(', ');
+    await this.tg.sendMessage(
+      msg.chat.id,
+      tr(l, "Shu Telegram'ni Navbat hisobiga ulaysizmi: {who}? Agar bu sizning hisobingiz bo'lmasa, ulamang.", { who }),
+      { reply_markup: { inline_keyboard: [[{ text: tr(l, 'Ulash'), callback_data: LINK_CONFIRM + linkId }]] } },
+    );
+  }
+
+  private async onCallback(cb: TgCallback) {
+    if (cb.message?.chat.type && cb.message.chat.type !== 'private') return;
+    await this.tg.call('answerCallbackQuery', { callback_query_id: cb.id }).catch(() => undefined);
+    if (cb.data?.startsWith(LINK_CONFIRM) && cb.message) await this.confirmLink(cb.message.chat.id, cb.from, cb.data.slice(LINK_CONFIRM.length));
+  }
+
+  private async confirmLink(chatId: number, from: TelegramFrom, linkId: string) {
+    const msg: TgMessage = { from, chat: { id: chatId, type: 'private' } };
+    const r = await this.links.consume(linkId, from);
+    const l = await this.locale(from);
     if (!r) {
       await this.tg.sendMessage(msg.chat.id, tr(l, "Bu havola eskirgan yoki ishlatilgan. Ilovada \"Telegram'ni ulash\" ni qayta bosing."));
       return;

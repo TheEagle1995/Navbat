@@ -22,6 +22,10 @@ export class OtpService {
     private readonly config: ConfigService,
   ) {}
 
+  smsEnabled(): boolean {
+    return this.sms.enabled();
+  }
+
   private hash(phone: string, code: string) {
     return createHmac('sha256', this.config.getOrThrow<string>('JWT_SECRET')).update(`otp:${phone}:${code}`).digest('hex');
   }
@@ -46,6 +50,9 @@ export class OtpService {
     if (recent[0] && now - recent[0].createdAt.getTime() < RESEND_AFTER_MS) {
       const wait = Math.ceil((RESEND_AFTER_MS - (now - recent[0].createdAt.getTime())) / 1000);
       throw new HttpException({ code: 'OTP_TOO_SOON', message: `Yangi kodni ${wait} soniyadan keyin so'rang`, retryAfterSec: wait }, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    if (!this.reviewCode(phone) && !this.sms.enabled() && !this.devMode()) {
+      throw new ServiceUnavailableException({ code: 'SMS_UNAVAILABLE', message: "SMS kod hozircha ishlamaydi. Telegram orqali kiring." });
     }
     // Circuit breaker against SMS pumping (many numbers from many IPs): a fixed SMS budget per
     // hour for the whole service. The review number does not cost an SMS.
