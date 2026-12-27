@@ -223,9 +223,42 @@ export class TelegramController {
   }
 }
 
+/**
+ * One-off setup after a deploy: points the bot's webhook at this server (with the secret) and
+ * sets its commands. Authenticated like the tick (Bearer CRON_SECRET), so it can be called
+ * from Supabase SQL (pg_net) or curl without the bot token ever leaving the server.
+ */
+@SkipThrottle()
+@Controller('internal')
+export class TelegramSetupController {
+  constructor(
+    private readonly tg: TelegramService,
+    private readonly config: ConfigService,
+  ) {}
+
+  @Post('telegram-setup')
+  @HttpCode(200)
+  async setup(@Headers('authorization') auth: string | undefined) {
+    const want = this.config.get<string>('CRON_SECRET') ?? '';
+    const got = Buffer.from(auth?.startsWith('Bearer ') ? auth.slice(7) : '');
+    if (want.length < 16 || got.length !== Buffer.byteLength(want) || !timingSafeEqual(got, Buffer.from(want))) throw new UnauthorizedException();
+    const base = this.config.get<string>('PUBLIC_URL') || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '');
+    if (!/^https:\/\//.test(base)) throw new ServiceUnavailableException('PUBLIC_URL (https://...) is not set');
+    const url = `${base.replace(/\/$/, '')}/api/v1/telegram/webhook`;
+    await this.tg.call('setWebhook', {
+      url,
+      secret_token: this.config.getOrThrow<string>('TELEGRAM_WEBHOOK_SECRET'),
+      allowed_updates: ['message', 'callback_query'],
+      drop_pending_updates: true,
+    });
+    await this.tg.call('setMyCommands', { commands: [{ command: 'start', description: 'Navbat' }] }).catch(() => undefined);
+    return { ok: true, webhook: url };
+  }
+}
+
 @Module({
   imports: [AuthModule],
-  controllers: [TelegramController],
+  controllers: [TelegramController, TelegramSetupController],
   providers: [TelegramService],
   exports: [TelegramService],
 })
