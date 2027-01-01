@@ -25,7 +25,7 @@ export function privacy(lang: LegalLang, c: LegalCtx): { title: string; sections
     return {
       title: 'Политика конфиденциальности Navbat',
       sections: [
-        { h: 'Кто мы', p: [`Приложение Navbat (uz.navbat.app) помогает клиентам записываться к барберам, а барберам — вести расписание и клиентов. Оператор данных: ${c.owner}.`] },
+        { h: 'Кто мы', p: [`Приложение Navbat (uz.navbat.barber) помогает клиентам записываться к барберам, а барберам — вести расписание и клиентов. Оператор данных: ${c.owner}.`] },
         { h: 'Какие данные мы собираем', p: ['Имя и номер телефона (для входа по SMS-коду или через Telegram); Telegram ID, если вы подключили бота.', 'Записи: барбер, услуга, время, статус, цена, заметки к записи.', 'Отзывы и оценки, которые вы оставляете.', 'Для барберов: профиль, услуги и цены, рабочие часы, фото работ, клиентская книга (имена, телефоны и заметки, которые вносит барбер), данные барбершопа и подписки.', 'Технические данные: тип устройства и браузера для сессии входа. Мы не собираем местоположение, контакты, рекламные идентификаторы и не используем аналитику или рекламу.'] },
         { h: 'Зачем', p: ['Чтобы проводить запись, присылать подтверждения и напоминания (Telegram или SMS), показывать рейтинг барберов и работу команды, принимать оплату подписки Pro и защищать сервис от злоупотреблений.'] },
         { h: 'Кому передаются данные', p: ['Барберу, к которому вы записались, — ваше имя, телефон и запись.', 'Telegram — сообщения бота; Eskiz.uz — SMS с кодом и напоминаниями; Google Play — оплата подписки (данные карты мы не получаем); Payme и Click — если вы платите через них. Мы не продаём данные.'] },
@@ -39,7 +39,7 @@ export function privacy(lang: LegalLang, c: LegalCtx): { title: string; sections
     return {
       title: 'Navbat privacy policy',
       sections: [
-        { h: 'Who we are', p: [`Navbat (uz.navbat.app) lets clients book barbers and lets barbers run their schedule and client list. Data controller: ${c.owner}.`] },
+        { h: 'Who we are', p: [`Navbat (uz.navbat.barber) lets clients book barbers and lets barbers run their schedule and client list. Data controller: ${c.owner}.`] },
         { h: 'What we collect', p: ['Name and phone number (to sign in with an SMS code or through Telegram); your Telegram ID if you connect the bot.', 'Bookings: barber, service, time, status, price and booking notes.', 'Reviews and ratings you leave.', 'For barbers: profile, services and prices, working hours, portfolio photos, the client book (names, phone numbers and notes the barber enters), barbershop and subscription data.', 'Technical data: device and browser type for the sign-in session. We do not collect location, contacts or advertising IDs, and we use no analytics or ads.'] },
         { h: 'Why', p: ['To make bookings, send confirmations and reminders (Telegram or SMS), show barber ratings and team work, take Pro subscription payments, and protect the service from abuse.'] },
         { h: 'Who receives data', p: ['The barber you book with gets your name, phone and booking.', 'Telegram delivers bot messages; Eskiz.uz sends SMS codes and reminders; Google Play handles subscription payments (we never see card details); Payme and Click if you pay through them. We do not sell data.'] },
@@ -52,7 +52,7 @@ export function privacy(lang: LegalLang, c: LegalCtx): { title: string; sections
   return {
     title: 'Navbat maxfiylik siyosati',
     sections: [
-      { h: 'Biz kimmiz', p: [`Navbat ilovasi (uz.navbat.app) mijozlarga sartaroshga navbat olishda, sartaroshlarga esa jadval va mijozlarini yuritishda yordam beradi. Ma'lumotlar egasi: ${c.owner}.`] },
+      { h: 'Biz kimmiz', p: [`Navbat ilovasi (uz.navbat.barber) mijozlarga sartaroshga navbat olishda, sartaroshlarga esa jadval va mijozlarini yuritishda yordam beradi. Ma'lumotlar egasi: ${c.owner}.`] },
       { h: "Qanday ma'lumot yig'amiz", p: ["Ism va telefon raqam (SMS kod yoki Telegram orqali kirish uchun); botni ulasangiz — Telegram ID.", 'Navbatlar: sartarosh, xizmat, vaqt, holat, narx va izoh.', 'Siz qoldirgan sharh va baholar.', "Sartaroshlar uchun: profil, xizmatlar va narxlar, ish vaqti, ish rasmlari, mijozlar daftari (sartarosh o'zi yozgan ism, telefon va izohlar), sartaroshxona va obuna ma'lumotlari.", "Texnik ma'lumot: kirish seansi uchun qurilma va brauzer turi. Joylashuv, kontaktlar va reklama identifikatorlarini yig'maymiz, analitika va reklama ishlatmaymiz."] },
       { h: 'Nima uchun', p: ['Navbat olish, tasdiq va eslatmalar yuborish (Telegram yoki SMS), sartarosh reytingi va jamoa ishini ko‘rsatish, Pro obuna to‘lovini qabul qilish va xizmatni suiiste’moldan himoya qilish uchun.'] },
       { h: "Ma'lumot kimga beriladi", p: ['Siz yozilgan sartaroshga — ismingiz, telefoningiz va navbatingiz.', "Telegram — bot xabarlari; Eskiz.uz — SMS kod va eslatmalar; Google Play — obuna to'lovi (karta ma'lumotini biz ko'rmaymiz); Payme va Click — ular orqali to'lasangiz. Ma'lumot sotilmaydi."] },

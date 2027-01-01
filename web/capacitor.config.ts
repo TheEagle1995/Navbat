@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'uz.navbat.app',
+  appId: 'uz.navbat.barber',
   appName: 'Navbat',
   webDir: 'dist',
   android: {

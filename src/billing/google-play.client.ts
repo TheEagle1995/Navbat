@@ -25,7 +25,7 @@ export class GooglePlayClient {
   constructor(private readonly config: ConfigService) {}
 
   get packageName(): string {
-    return this.config.get<string>('GOOGLE_PLAY_PACKAGE') || 'uz.navbat.app';
+    return this.config.get<string>('GOOGLE_PLAY_PACKAGE') || 'uz.navbat.barber';
   }
 
   private account(): ServiceAccount | null {

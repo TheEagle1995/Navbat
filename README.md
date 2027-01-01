@@ -117,7 +117,7 @@ Taklif havolasi: `MINI_APP_URL?join=KOD`. Usta chiqarilsa yoki o'zi chiqsa, mijo
 
 ## Android ilova (APK)
 
-`web/` Capacitor bilan Android ilovaga o'raladi (`web/android`, appId `uz.navbat.app`, ikonka va ochilish ekrani vektor).
+`web/` Capacitor bilan Android ilovaga o'raladi (`web/android`, appId `uz.navbat.barber`, Java namespace `uz.navbat.app`, ikonka va ochilish ekrani vektor).
 
 - **GitHub Actions (eng oson):** repo'ni GitHub'ga yuklang → Actions → "Android APK" → Run workflow.
   `demo` serversiz, namunaviy ma'lumotlar bilan ishlaydi; `api` uchun repo Variables'da `API_URL=https://.../api/v1` qo'ying.

@@ -16,7 +16,7 @@ android {
     namespace = "uz.navbat.app"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "uz.navbat.app"
+        applicationId "uz.navbat.barber"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode ciVersionCode

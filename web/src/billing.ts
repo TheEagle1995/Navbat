@@ -72,7 +72,7 @@ export const recurring = (o: PlayOffer): PlayPhase | undefined => o.phases[o.pha
 /** Opens Play's own page for this app's subscriptions (cancel, change card). */
 export function openPlaySubscriptions(productId?: string | null) {
   const u = new URL('https://play.google.com/store/account/subscriptions');
-  u.searchParams.set('package', 'uz.navbat.app');
+  u.searchParams.set('package', 'uz.navbat.barber');
   if (productId) u.searchParams.set('sku', productId);
   // A top-level navigation to play.google.com is handed to the Play app by Capacitor.
   window.location.href = u.toString();
