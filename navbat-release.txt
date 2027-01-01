@@ -1,1 +1,1 @@
-versionCode=4 versionName=1.0.0 signed=none api=https://navbat-api.vercel.app/api/v1 commit=89277dd
+versionCode=5 versionName=1.0.0 signed=none api=https://navbat-api.vercel.app/api/v1 commit=5547903
