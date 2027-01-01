@@ -2,14 +2,21 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "npm ci",
-  "buildCommand": "npx prisma generate && DATABASE_URL=\"$DIRECT_URL\" npx prisma migrate deploy && DATABASE_URL=\"$DIRECT_URL\" npm run db:overlap && npx nest build",
+  "buildCommand": "node scripts/vercel-config.cjs .vercel-build.env && . ./.vercel-build.env && npx prisma generate && DATABASE_URL=\"$DIRECT_URL\" npx prisma migrate deploy && DATABASE_URL=\"$DIRECT_URL\" npm run db:overlap && npx nest build",
   "outputDirectory": "public",
-  "regions": ["fra1"],
+  "regions": [
+    "fra1"
+  ],
   "functions": {
     "api/index.js": {
       "maxDuration": 60,
-      "includeFiles": "{dist/**,node_modules/.prisma/client/**,node_modules/@prisma/client/**}"
+      "includeFiles": "{dist/**,scripts/vercel-config.cjs,node_modules/.prisma/client/**,node_modules/@prisma/client/**}"
     }
   },
-  "rewrites": [{ "source": "/(.*)", "destination": "/api" }]
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api"
+    }
+  ]
 }

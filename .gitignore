@@ -14,3 +14,4 @@ web/android/local.properties
 keystore.properties
 .local/
 dump.rdb
+.vercel-build.env
