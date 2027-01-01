@@ -26,3 +26,13 @@ describe('trustProxy', () => {
     expect(trustProxy('1')).toBe(1);
   });
 });
+
+describe('validateEnv without a bot', () => {
+  const base = { DATABASE_URL: 'x', REDIS_URL: 'redis://r', JWT_SECRET: 'Qx7pL2vR9mZ4kT8wB3nY6cF1hJ5dG0sA' };
+  it('starts with phone sign-in only when no bot token is set', () => {
+    expect(() => validateEnv({ ...base, NODE_ENV: 'production' })).not.toThrow();
+  });
+  it('refuses a bot username without its token', () => {
+    expect(() => validateEnv({ ...base, TELEGRAM_BOT_USERNAME: 'navbat_bot' })).toThrow(/without TELEGRAM_BOT_TOKEN/);
+  });
+});

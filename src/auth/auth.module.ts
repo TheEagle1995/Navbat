@@ -1,4 +1,4 @@
-import { Body, ConflictException, Controller, Delete, ForbiddenException, NotFoundException, Get, Headers, HttpCode, Injectable, Module, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, ConflictException, Controller, Delete, ForbiddenException, NotFoundException, ServiceUnavailableException, Get, Headers, HttpCode, Injectable, Module, Patch, Post, UseGuards } from '@nestjs/common';
 import { AccountDeletionService } from './account-deletion.service';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
@@ -75,7 +75,9 @@ export class AuthService {
   ) {}
 
   async loginWithTelegram(initData: string, userAgent?: string) {
-    const { user: tg } = verifyInitData(initData, this.config.getOrThrow<string>('TELEGRAM_BOT_TOKEN'));
+    const token = this.config.get<string>('TELEGRAM_BOT_TOKEN');
+    if (!token) throw new ServiceUnavailableException('Telegram bot sozlanmagan (TELEGRAM_BOT_TOKEN)');
+    const { user: tg } = verifyInitData(initData, token);
     return this.issue(await this.accounts.findOrCreateByTelegram(tg), userAgent);
   }
 
@@ -165,7 +167,7 @@ export class AuthController {
   /** Which sign-in methods this server offers, so the app shows only the ones that work. */
   @Get('methods')
   methods() {
-    return { telegram: !!this.config.get<string>('TELEGRAM_BOT_USERNAME'), sms: this.otp.smsEnabled() };
+    return { telegram: !!this.config.get<string>('TELEGRAM_BOT_USERNAME') && !!this.config.get<string>('TELEGRAM_BOT_TOKEN'), sms: this.otp.smsEnabled() };
   }
 
   @Throttle({ default: { limit: 20, ttl: 60_000 } })

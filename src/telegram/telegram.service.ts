@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 @Injectable()
@@ -11,9 +11,15 @@ export class TelegramService {
     await this.call('sendMessage', { chat_id: String(chatId), text, ...extra });
   }
 
+  /** False when no bot is configured: the server then runs with phone sign-in only. */
+  enabled(): boolean {
+    return !!this.config.get<string>('TELEGRAM_BOT_TOKEN');
+  }
+
   /** Any Bot API method. Throws on a non-2xx answer. */
   async call(method: string, body: Record<string, unknown>): Promise<void> {
-    const token = this.config.getOrThrow<string>('TELEGRAM_BOT_TOKEN');
+    const token = this.config.get<string>('TELEGRAM_BOT_TOKEN');
+    if (!token) throw new ServiceUnavailableException('Telegram bot sozlanmagan (TELEGRAM_BOT_TOKEN)');
     const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

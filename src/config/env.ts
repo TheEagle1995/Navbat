@@ -1,5 +1,5 @@
 export function validateEnv(env: Record<string, unknown>): Record<string, unknown> {
-  const required = ['DATABASE_URL', 'JWT_SECRET', 'TELEGRAM_BOT_TOKEN'];
+  const required = ['DATABASE_URL', 'JWT_SECRET'];
   const missing = required.filter((k) => !env[k]);
   if (missing.length) throw new Error(`Missing environment variables: ${missing.join(', ')}`);
   if (String(env.JWT_SECRET).length < 32) throw new Error('JWT_SECRET must be at least 32 characters');
@@ -9,7 +9,11 @@ export function validateEnv(env: Record<string, unknown>): Record<string, unknow
   if (env.NODE_ENV === 'production' && env.AUTH_DEV_ENABLED === 'true') {
     throw new Error('AUTH_DEV_ENABLED must not be true in production');
   }
-  if (env.NODE_ENV === 'production' && String(env.TELEGRAM_WEBHOOK_SECRET ?? '').length < 16) {
+  if (env.TELEGRAM_BOT_USERNAME && !env.TELEGRAM_BOT_TOKEN) {
+    throw new Error('TELEGRAM_BOT_USERNAME is set without TELEGRAM_BOT_TOKEN');
+  }
+  // The bot is optional: without a token the server runs with phone sign-in only.
+  if (env.NODE_ENV === 'production' && env.TELEGRAM_BOT_TOKEN && String(env.TELEGRAM_WEBHOOK_SECRET ?? '').length < 16) {
     throw new Error('TELEGRAM_WEBHOOK_SECRET (16+ chars) is required in production: it authenticates bot updates');
   }
   if (env.NODE_ENV === 'production' && env.PAYME_MERCHANT_ID && String(env.PAYME_KEY ?? '').length < 8) {
