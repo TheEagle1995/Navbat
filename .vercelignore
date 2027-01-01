@@ -1,5 +1,5 @@
-web/
-test/
+/web/
+/test/
 .local/
 .github/
 *.md
