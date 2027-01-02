@@ -10,6 +10,31 @@ import { onBack as onAndroidBack } from './native';
 import { openPlaySubscriptions, playBilling, playCode, PlayProduct, playProducts, playPurchase, PlayPurchase, playRestore, recurring } from './billing';
 import { openExternal } from './account';
 
+/**
+ * Pro and the team mode are not on sale yet: every way into them opens a "coming soon" sheet.
+ * Set to false when Google Play subscriptions are set up and tested.
+ */
+export const PRO_SOON = true;
+
+function ProSoonSheet({ close }: { close: () => void }) {
+  return (
+    <>
+      <div className="prohero">
+        <span className="badge">NAVBAT PRO</span>
+        <h2>{t('Tez kunda')}</h2>
+        <p>{t("Jamoa rejimi va Pro obunasi tez orada ishga tushadi. Hozircha o'z rejangiz va mijozlaringiz bilan bepul ishlayvering.")}</p>
+      </div>
+      <ul className="feats">
+        <li><Icon name="check" />{t('Har bir ustaning kuni va tushumi bir ekranda')}</li>
+        <li><Icon name="check" />{t('Ega har bir usta nomidan navbat yoza oladi')}</li>
+        <li><Icon name="check" />{t('Tushum, kelmaganlar va yangi mijozlar statistikasi')}</li>
+        <li><Icon name="check" />{t('Ustalarni kod orqali jamoaga taklif qilish')}</li>
+      </ul>
+      <button type="button" className="cta center" onClick={close}>{t('Tushunarli')}</button>
+    </>
+  );
+}
+
 const num = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
@@ -42,7 +67,7 @@ function ProBanner({ shop }: { shop: ShopView }) {
         : t('Pro obuna tugagan');
   const tone = p.status === 'ACTIVE' ? 'ok' : p.status === 'TRIALING' && p.daysLeft > 3 ? 'trial' : 'warn';
   return (
-    <button type="button" className={`probanner ${tone}`} onClick={() => openSheet((close) => <SubscriptionSheet close={close} />)}>
+    <button type="button" className={`probanner ${tone}`} onClick={() => openSheet((close) => (PRO_SOON ? <ProSoonSheet close={close} /> : <SubscriptionSheet close={close} />))}>
       <span className="grow">
         <strong>{text}</strong>
         <small>{p.status === 'ACTIVE' ? t("Obunani boshqarish va to'lovlar") : t("Jamoa funksiyalarini davom ettirish uchun obunani faollashtiring")}</small>
@@ -62,7 +87,9 @@ export function ProBadge() {
   const shop = useQuery({ queryKey: ['shop'], queryFn: api.shop.mine });
   const on = shop.data?.pro.status === 'ACTIVE' || shop.data?.pro.status === 'TRIALING';
   const open = () =>
-    shop.data?.role === 'owner'
+    PRO_SOON
+      ? openSheet((close) => <ProSoonSheet close={close} />)
+      : shop.data?.role === 'owner'
       ? openSheet((close) => <SubscriptionSheet close={close} />)
       : openSheet((close) => <ProInfoSheet close={close} />);
   return (
@@ -132,7 +159,9 @@ function Paywall({ compact = false }: { compact?: boolean }) {
         </ul>
       )}
       <p className="muted">{t("Ustalarning o'z rejasi va mijozlari obunasiz ham ishlayveradi.")}</p>
-      {owner ? (
+      {PRO_SOON ? (
+        <button type="button" className="cta center" onClick={() => openSheet((close) => <ProSoonSheet close={close} />)}>{t('Tez kunda')}</button>
+      ) : owner ? (
         <button type="button" className="cta center" onClick={() => openSheet((close) => <SubscriptionSheet close={close} />)}>{t("Pro'ni faollashtirish")}</button>
       ) : (
         <p className="muted">{t("Obunani sartaroshxona egasi faollashtiradi.")}</p>
@@ -442,7 +471,7 @@ export function ShopTab({ joinCode, onJoinHandled }: { joinCode?: string; onJoin
   useEffect(() => {
     if (!joinCode || asked.current || !shop.isSuccess) return;
     asked.current = true;
-    if (!shop.data) openSheet((close) => <JoinSheet initial={joinCode} close={close} />);
+    if (!shop.data) openSheet((close) => (PRO_SOON ? <ProSoonSheet close={close} /> : <JoinSheet initial={joinCode} close={close} />));
     onJoinHandled();
   }, [joinCode, shop.isSuccess, shop.data, openSheet, onJoinHandled]);
 
@@ -455,6 +484,22 @@ export function ShopTab({ joinCode, onJoinHandled }: { joinCode?: string; onJoin
 /* ====================== no shop yet ====================== */
 function NoShop() {
   const { openSheet } = useUi();
+  if (PRO_SOON) {
+    return (
+      <section className="pad">
+        <h1 className="display">{t("Jamoa")}</h1>
+        <p className="sub">{t("Bir nechta usta bitta sartaroshxonada ishlasa, egasi hammaning kunini va tushumini bir joyda ko'radi.")}</p>
+        <div className="card choice">
+          <Icon name="store" />
+          <div className="grow">
+            <strong>{t('Tez kunda')}</strong>
+            <small>{t("Jamoa rejimi va Pro obunasi tez orada ishga tushadi. Hozircha o'z rejangiz va mijozlaringiz bilan bepul ishlayvering.")}</small>
+          </div>
+        </div>
+        <button type="button" className="cta ghost center" onClick={() => openSheet((close) => <ProSoonSheet close={close} />)}>{t("Nimalar bo'ladi?")}</button>
+      </section>
+    );
+  }
   return (
     <section className="pad">
       <h1 className="display">{t("Jamoa")}</h1>

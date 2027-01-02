@@ -5,6 +5,9 @@ import type { Dict } from '../i18n';
  * "context|key" entries are context-specific variants read by tc().
  */
 const ru: Dict = {
+  "Tez kunda": "Скоро",
+  "Jamoa rejimi va Pro obunasi tez orada ishga tushadi. Hozircha o'z rejangiz va mijozlaringiz bilan bepul ishlayvering.": "Режим команды и подписка Pro скоро заработают. А пока ведите своё расписание и клиентов бесплатно.",
+  "Nimalar bo'ladi?": "Что будет?",
   " (siz)": " (вы)",
   ", bekor qilingan": ", отменена",
   ", xizmat qo'shilmagan": ", услуги не добавлены",
